@@ -80,7 +80,7 @@
 
   function metaParts(it, t) {
     var out = [];
-    if (it.star && !it.done) out.push({ text: '★ 要紧', cls: 'star' });
+    if (!it.done && M.isUrgent(it, t)) out.push({ text: '★ 要紧', cls: 'star' });
     var w = M.whenLabel(it, t);
     if (w) out.push({ text: w.text, cls: it.done ? '' : (w.kind === 'today' ? 'now' : (w.kind === 'late' ? 'late' : '')) });
     if (it.repeat) out.push({ text: '↻ ' + REPEAT_TEXT[it.repeat], cls: 'rep' });
@@ -89,7 +89,7 @@
 
   function itemRow(it) {
     var t = today();
-    var row = el('div', 'item' + (it.done ? ' is-done' : '') + (it.star && !it.done ? ' star' : ''));
+    var row = el('div', 'item' + (it.done ? ' is-done' : '') + (!it.done && M.isUrgent(it, t) ? ' star' : ''));
     var tick = el('button', 'tick');
     tick.type = 'button';
     tick.setAttribute('aria-label', it.done ? '取消完成：' + it.title : '完成：' + it.title);
@@ -116,10 +116,10 @@
     $('dateLine').textContent = WEEK[now.getDay()] + ' · ' + (now.getMonth() + 1) + '月' + now.getDate() + '日';
 
     var live = state.items.filter(function (it) { return !it.deleted; });
-    var openAll = M.sortOpen(state.items, '');
-    var stars = openAll.filter(function (it) { return it.star; });
+    var openAll = M.sortOpen(state.items, '', t);
+    var stars = openAll.filter(function (it) { return M.isUrgent(it, t); });
     var doneToday = live.filter(function (it) { return it.done && it.doneAt && M.ymd(new Date(it.doneAt)) === t; });
-    var onPlate = openAll.filter(function (it) { return it.star || (it.due && it.due <= t); }).length + doneToday.length;
+    var onPlate = openAll.filter(function (it) { return M.isUrgent(it, t) || (it.due && it.due <= t); }).length + doneToday.length;
 
     // left card: ticked today; the ring fills against what is on today's plate (要紧 + due today)
     $('doneNum').textContent = doneToday.length;
@@ -169,8 +169,8 @@
     // one list: 要紧 first, then in the order added (the big card's item is not repeated)
     var list = $('list');
     list.innerHTML = '';
-    var shown = M.sortOpen(state.items, state.cat).filter(function (it) {
-      if (state.starOnly) return it.star;
+    var shown = M.sortOpen(state.items, state.cat, t).filter(function (it) {
+      if (state.starOnly) return M.isUrgent(it, t);
       return !(first && !nextEl.hidden && it.id === first.id);
     });
     if (!shown.length && nextEl.hidden) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));

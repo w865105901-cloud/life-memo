@@ -169,10 +169,10 @@ function writeTodayDoc_(items) {
   var today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   var open = items.filter(function (it) { return !it.done && !it.deleted; }).sort(compareItems_);
   var groups = [
-    ['要紧', open.filter(function (it) { return it.star; })],
-    ['今天和拖着的', open.filter(function (it) { return !it.star && it.due && it.due <= today; })],
-    ['其他', open.filter(function (it) { return !it.star && !(it.due && it.due <= today) && it.when !== 'later'; })],
-    ['不急', open.filter(function (it) { return !it.star && it.when === 'later'; })]
+    ['要紧', open.filter(function (it) { return urgent_(it, today); })],
+    ['今天和拖着的', open.filter(function (it) { return !urgent_(it, today) && it.due && it.due <= today; })],
+    ['其他', open.filter(function (it) { return !urgent_(it, today) && !(it.due && it.due <= today) && it.when !== 'later'; })],
+    ['不急', open.filter(function (it) { return !urgent_(it, today) && it.when === 'later'; })]
   ];
   var doneRecent = items.filter(function (it) {
     return it.done && !it.deleted && Number(it.doneAt) > now.getTime() - 86400000;
@@ -221,6 +221,14 @@ function whenText_(it, today) {
   if (it.when === 'week') return '这周';
   if (it.when === 'month') return '这个月';
   return it.due;
+}
+
+/** Same rule as the app: marked 要紧, or an exact date at most 2 days away (or past). */
+function urgent_(it, today) {
+  if (it.star) return true;
+  if (it.when !== 'date' || !it.due) return false;
+  var limit = Utilities.formatDate(new Date(new Date(today + 'T12:00:00Z').getTime() + 2 * 86400000), 'UTC', 'yyyy-MM-dd');
+  return it.due <= limit;
 }
 
 function json_(obj) {

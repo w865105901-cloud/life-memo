@@ -86,3 +86,14 @@ test('order: 要紧 first, then by when added; first pick', () => {
   assert.equal(L.pickFirst(noStar, t).id, '3');
   assert.equal(L.pickFirst(noStar.filter((i) => i.id !== '3'), t).id, '1');
 });
+
+test('exact date within 2 days counts as 要紧', () => {
+  const t = '2026-12-12';
+  assert.ok(L.isUrgent(item({ when: 'date', due: '2026-12-14' }), t));
+  assert.ok(L.isUrgent(item({ when: 'date', due: '2026-12-01' }), t));
+  assert.ok(!L.isUrgent(item({ when: 'date', due: '2026-12-15' }), t));
+  assert.ok(!L.isUrgent(item({ when: 'week', due: '2026-12-13' }), t));
+  const open = L.sortOpen([item({ id: 'a', created: 1 }), item({ id: 'b', created: 2, when: 'date', due: '2026-12-13' }),
+    item({ id: 'c', created: 3, star: true })], '', t);
+  assert.deepEqual(open.map((i) => i.id), ['b', 'c', 'a']);
+});

@@ -136,21 +136,31 @@
     return { text: md, kind: 'plain' };
   }
 
+  var URGENT_DAYS = 2;
+
+  /** 要紧: marked by hand, or it has an exact date that is at most URGENT_DAYS away (or past). */
+  function isUrgent(it, today) {
+    if (it.star) return true;
+    return it.when === 'date' && !!it.due && !!today && it.due <= addDays(today, URGENT_DAYS);
+  }
+
   function createdOf(it) { return Number(it.created || it.updated || 0); }
 
   /** Open items: 要紧 first, then in the order they were added. */
-  function sortOpen(items, cat) {
+  function sortOpen(items, cat, today) {
     return items.filter(function (it) {
       return !it.done && !it.deleted && (!cat || it.cat === cat);
     }).sort(function (a, b) {
-      if (!!a.star !== !!b.star) return a.star ? -1 : 1;
+      var ua = isUrgent(a, today), ub = isUrgent(b, today);
+      if (ua !== ub) return ua ? -1 : 1;
+      if (ua && a.when === 'date' && b.when === 'date' && a.due !== b.due) return a.due < b.due ? -1 : 1;
       return createdOf(a) - createdOf(b);
     });
   }
 
   /** The one to do first: the first 要紧 item, else one due today or slipped, else the oldest. */
   function pickFirst(open, today) {
-    var star = open.filter(function (it) { return it.star; });
+    var star = open.filter(function (it) { return isUrgent(it, today); });
     if (star.length) return star[0];
     var due = open.filter(function (it) { return it.due && it.due <= today; })
       .sort(function (a, b) { return a.due < b.due ? -1 : (a.due > b.due ? 1 : createdOf(a) - createdOf(b)); });
@@ -160,7 +170,7 @@
 
   var api = { ymd: ymd, addDays: addDays, nextDue: nextDue, newId: newId, toggleDone: toggleDone,
     mergeFromServer: mergeFromServer, dueForWhen: dueForWhen, whenLabel: whenLabel,
-    sortOpen: sortOpen, pickFirst: pickFirst, endOfWeek: endOfWeek };
+    sortOpen: sortOpen, pickFirst: pickFirst, isUrgent: isUrgent, endOfWeek: endOfWeek };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Memo = api;
 })(this);
