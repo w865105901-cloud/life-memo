@@ -126,6 +126,7 @@ function readItems_() {
 
 function writeItems_(items) {
   var sh = sheet_();
+  sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
   var sorted = items.slice().sort(compareItems_);
   var rows = sorted.map(function (it) {
     return [
