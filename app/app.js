@@ -147,6 +147,7 @@
     dot.className = 'dot';
     if (!SYNC_URL || !state.token) { txt.textContent = '只在本机'; return; }
     if (state.syncing) { dot.classList.add('busy'); txt.textContent = '同步中'; return; }
+    if (state.syncError === '同步码不对') { dot.classList.add('warn'); txt.textContent = '同步码不对'; return; }
     if (state.syncError) { dot.classList.add('warn'); txt.textContent = state.dirty ? '离线，稍后同步' : '离线'; return; }
     if (state.dirty) { dot.classList.add('warn'); txt.textContent = '待同步'; return; }
     dot.classList.add('ok');
