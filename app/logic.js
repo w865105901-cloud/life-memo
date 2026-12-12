@@ -149,7 +149,7 @@
   /** Open items: 要紧 first, then in the order they were added. */
   function sortOpen(items, cat, today) {
     return items.filter(function (it) {
-      return !it.done && !it.deleted && (!cat || it.cat === cat);
+      return !it.done && !it.deleted && it.kind !== 'note' && (!cat || it.cat === cat);
     }).sort(function (a, b) {
       var ua = isUrgent(a, today), ub = isUrgent(b, today);
       if (ua !== ub) return ua ? -1 : 1;

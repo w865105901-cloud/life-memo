@@ -20,11 +20,15 @@
   <header class="head">
     <div>
       <div id="dateLine" class="date-line"></div>
-      <h1>今天</h1>
+      <h1 class="tabs" role="tablist">
+        <button id="tabTodo" type="button" role="tab" aria-selected="true">今天</button>
+        <button id="tabNotes" type="button" role="tab" aria-selected="false">笔记</button>
+      </h1>
     </div>
     <button id="syncBtn" class="sync" type="button" aria-label="同步设置"><span id="syncDot" class="dot"></span><span id="syncText">只在本机</span></button>
   </header>
 
+  <div id="todoView">
   <section class="stats">
     <button id="progressCard" class="card stat" type="button" aria-label="今天的进度">
       <svg class="ring" width="58" height="58" viewBox="0 0 58 58" aria-hidden="true">
@@ -58,6 +62,9 @@
     <button id="doneToggle" type="button" class="section-btn"></button>
     <div id="doneList" hidden></div>
   </section>
+  </div>
+
+  <section id="notesView" hidden></section>
 </main>
 
 <form id="addForm" class="add" autocomplete="off">
@@ -100,6 +107,20 @@
       <span class="spacer"></span>
       <button type="button" id="fCancel">取消</button>
       <button type="submit" id="fSave" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="noteEditor" class="sheet">
+  <form id="noteForm" method="dialog">
+    <input id="nTitle" class="f-title" type="text" placeholder="标题" required aria-label="标题">
+    <textarea id="nBody" class="n-body" rows="14" placeholder="写点什么…" aria-label="正文"></textarea>
+    <button type="button" id="nToTask" class="to-task">选中的这一行 → 变成待办</button>
+    <div class="actions">
+      <button type="button" id="nDelete" class="danger">删除</button>
+      <span class="spacer"></span>
+      <button type="button" id="nCancel">取消</button>
+      <button type="submit" class="primary">保存</button>
     </div>
   </form>
 </dialog>

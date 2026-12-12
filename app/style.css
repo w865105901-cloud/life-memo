@@ -191,3 +191,17 @@ h1 { margin: 2px 0 0; font-size: 32px; font-weight: 800; letter-spacing: 0.02em;
 .chips .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
 .sheet label.inline { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .sheet label.inline input { margin-top: 0; flex: 1; min-width: 0; }
+
+/* tabs in the header: 今天 / 笔记 */
+.tabs { display: flex; gap: 18px; align-items: baseline; }
+.tabs button { background: none; border: 0; padding: 0; color: var(--faint); font: inherit; font-size: 22px; font-weight: 800; letter-spacing: 0.02em; }
+.tabs button[aria-selected="true"] { color: var(--ink); font-size: 32px; }
+
+/* notes */
+#notesView { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.note-card { display: flex; flex-direction: column; gap: 6px; text-align: left; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; color: var(--ink); }
+.note-ttl { font-size: 17px; font-weight: 700; }
+.note-prev { color: var(--muted); font-size: 14px; line-height: 1.5; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.note-date { color: var(--faint); font-size: 12px; }
+.sheet .n-body { margin-top: 10px; min-height: 44vh; line-height: 1.6; font-size: 16px; resize: vertical; }
+.to-task { margin-top: 10px; width: 100%; background: var(--card-2); border: 1px dashed var(--line); border-radius: 12px; padding: 10px; color: var(--muted); font-size: 14px; min-height: 44px; }

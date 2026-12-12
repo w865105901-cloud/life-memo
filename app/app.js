@@ -18,6 +18,8 @@
     lastSync: LS.get('lastSync', 0),
     dirty: LS.get('dirty', false),
     cat: '',
+    tab: 'todo',
+    noteEditing: null,
     starOnly: false,
     showDone: false,
     editing: null,
@@ -115,7 +117,7 @@
     var now = new Date();
     $('dateLine').textContent = WEEK[now.getDay()] + ' · ' + (now.getMonth() + 1) + '月' + now.getDate() + '日';
 
-    var live = state.items.filter(function (it) { return !it.deleted; });
+    var live = state.items.filter(function (it) { return !it.deleted && it.kind !== 'note'; });
     var openAll = M.sortOpen(state.items, '', t);
     var stars = openAll.filter(function (it) { return M.isUrgent(it, t); });
     var doneToday = live.filter(function (it) { return it.done && it.doneAt && M.ymd(new Date(it.doneAt)) === t; });
@@ -194,7 +196,88 @@
     var dlist = $('catList');
     dlist.innerHTML = '';
     Object.keys(all).forEach(function (c) { var o = document.createElement('option'); o.value = c; dlist.appendChild(o); });
+    renderNotes();
     renderSync();
+  }
+
+  // ---- notes ----
+  function renderNotes() {
+    var notes = state.tab === 'notes';
+    $('todoView').hidden = notes;
+    $('notesView').hidden = !notes;
+    $('tabTodo').setAttribute('aria-selected', notes ? 'false' : 'true');
+    $('tabNotes').setAttribute('aria-selected', notes ? 'true' : 'false');
+    $('addInput').placeholder = notes ? '新笔记的标题…' : '加一件事…';
+    var box = $('notesView');
+    box.innerHTML = '';
+    if (!notes) return;
+    var list = state.items.filter(function (it) { return it.kind === 'note' && !it.deleted; })
+      .sort(function (a, b) { return b.updated - a.updated; });
+    if (!list.length) { box.appendChild(el('p', 'empty', '还没有笔记。在下面写个标题。')); return; }
+    list.forEach(function (n) {
+      var card = el('button', 'note-card');
+      card.type = 'button';
+      card.appendChild(el('span', 'note-ttl', n.title));
+      if (n.note) card.appendChild(el('span', 'note-prev', n.note));
+      var d = new Date(n.updated);
+      card.appendChild(el('span', 'note-date', (d.getMonth() + 1) + '月' + d.getDate() + '日'));
+      card.addEventListener('click', function () { openNote(n.id); });
+      box.appendChild(card);
+    });
+  }
+
+  function setTab(t) { state.tab = t; render(); window.scrollTo(0, 0); }
+  $('tabTodo').addEventListener('click', function () { setTab('todo'); });
+  $('tabNotes').addEventListener('click', function () { setTab('notes'); });
+
+  function openNote(id) {
+    var n = state.items.filter(function (x) { return x.id === id; })[0];
+    if (!n) return;
+    state.noteEditing = id;
+    $('nTitle').value = n.title;
+    $('nBody').value = n.note || '';
+    $('nToTask').textContent = '选中的这一行 → 变成待办';
+    $('noteEditor').showModal();
+  }
+  function closeNote() { state.noteEditing = null; $('noteEditor').close(); }
+
+  $('noteForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var id = state.noteEditing, title = $('nTitle').value.trim();
+    if (!title) return;
+    state.items = state.items.map(function (it) {
+      return it.id === id ? Object.assign({}, it, { title: title, note: $('nBody').value.replace(/\s+$/, ''), updated: Date.now() }) : it;
+    });
+    closeNote();
+    save(true);
+  });
+  $('nCancel').addEventListener('click', closeNote);
+  $('nDelete').addEventListener('click', function () {
+    var id = state.noteEditing;
+    state.items = state.items.map(function (it) {
+      return it.id === id ? Object.assign({}, it, { deleted: true, updated: Date.now() }) : it;
+    });
+    closeNote();
+    save(true);
+  });
+  // Selected text, or the line the cursor is on, becomes a new to-do.
+  $('nToTask').addEventListener('click', function () {
+    var ta = $('nBody'), v = ta.value, a = ta.selectionStart, b = ta.selectionEnd;
+    var text = a !== b ? v.slice(a, b) : v.slice(v.lastIndexOf('\n', a - 1) + 1, (v.indexOf('\n', a) + 1 || v.length + 1) - 1);
+    text = text.replace(/\s+/g, ' ').trim();
+    if (!text) { $('nToTask').textContent = '先点一下要变成待办的那一行'; return; }
+    var now = Date.now();
+    state.items = state.items.concat([newTask(text.slice(0, 120), now)]);
+    LS.set('items', state.items);
+    state.dirty = true; LS.set('dirty', true); scheduleSync(800);
+    $('nToTask').textContent = '已加到待办：' + text.slice(0, 16) + (text.length > 16 ? '…' : '');
+  });
+
+  function newTask(title, now) {
+    return {
+      id: M.newId(), title: title, done: false, due: '', when: '', star: false, cat: '', repeat: '', note: '',
+      doneAt: 0, updated: now, created: now, deleted: false, nextId: ''
+    };
   }
 
   function renderSync() {
@@ -287,11 +370,15 @@
     var title = $('addInput').value.trim();
     if (!title) return;
     var now = Date.now();
-    state.items = state.items.concat([{
-      id: M.newId(), title: title, done: false, due: '', when: '', star: !!state.starOnly, cat: state.cat, repeat: '', note: '',
-      doneAt: 0, updated: now, created: now, deleted: false, nextId: ''
-    }]);
     $('addInput').value = '';
+    if (state.tab === 'notes') {
+      var n = Object.assign(newTask(title, now), { kind: 'note' });
+      state.items = state.items.concat([n]);
+      save(true);
+      openNote(n.id);
+      return;
+    }
+    state.items = state.items.concat([Object.assign(newTask(title, now), { star: !!state.starOnly, cat: state.cat })]);
     save(true);
   });
 
