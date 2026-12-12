@@ -18,6 +18,7 @@
     lastSync: LS.get('lastSync', 0),
     dirty: LS.get('dirty', false),
     cat: '',
+    lateOnly: false,
     showDone: false,
     editing: null,
     syncing: false,
@@ -59,6 +60,7 @@
   }
 
   var REPEAT_TEXT = { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' };
+  var RING_LEN = 2 * Math.PI * 24;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -67,78 +69,141 @@
     return e;
   }
 
+  function tickItem(id, row) {
+    var it = state.items.filter(function (x) { return x.id === id; })[0];
+    if (row) row.classList.add('flash');
+    setTimeout(function () {
+      state.items = M.toggleDone(state.items, id, Date.now(), today());
+      save(true);
+    }, it && !it.done ? 200 : 0);
+  }
+
+  function metaParts(it, t) {
+    var out = [];
+    if (it.due) out.push({ text: dueLabel(it.due), cls: it.done ? '' : (it.due < t ? 'late' : (it.due === t ? 'now' : '')) });
+    if (it.repeat) out.push({ text: '↻ ' + REPEAT_TEXT[it.repeat], cls: 'rep' });
+    return out;
+  }
+
   function itemRow(it) {
-    var row = el('div', 'item' + (it.done ? ' is-done' : ''));
+    var t = today();
+    var row = el('div', 'item' + (it.done ? ' is-done' : '') + (!it.done && it.due && it.due < t ? ' late' : ''));
     var tick = el('button', 'tick');
     tick.type = 'button';
-    tick.setAttribute('aria-label', it.done ? '取消完成' : '完成');
-    tick.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      row.classList.add('flash');
-      setTimeout(function () {
-        state.items = M.toggleDone(state.items, it.id, Date.now(), today());
-        save(true);
-      }, it.done ? 0 : 180);
-    });
+    tick.setAttribute('aria-label', it.done ? '取消完成：' + it.title : '完成：' + it.title);
+    tick.addEventListener('click', function (ev) { ev.stopPropagation(); tickItem(it.id, row); });
     var body = el('div', 'body');
     body.appendChild(el('div', 'ttl', it.title));
-    var meta = [];
-    var t = today();
-    if (it.due) meta.push({ text: dueLabel(it.due), cls: !it.done && it.due < t ? 'late' : (it.due === t ? 'now' : '') });
-    if (it.cat) meta.push({ text: it.cat, cls: 'cat' });
-    if (it.repeat) meta.push({ text: '↻ ' + REPEAT_TEXT[it.repeat], cls: '' });
-    if (it.note) meta.push({ text: it.note, cls: 'note' });
-    if (meta.length) {
+    var parts = metaParts(it, t);
+    if (it.note) parts.push({ text: it.note, cls: 'note' });
+    if (parts.length) {
       var m = el('div', 'meta');
-      meta.forEach(function (x) { m.appendChild(el('span', x.cls, x.text)); });
+      parts.forEach(function (x) { m.appendChild(el('span', x.cls, x.text)); });
       body.appendChild(m);
     }
     row.appendChild(tick);
     row.appendChild(body);
+    if (it.cat) row.appendChild(el('span', 'tag', it.cat));
     row.addEventListener('click', function () { openEditor(it.id); });
     return row;
   }
 
+  /** The one thing to do next: first item due today, else the nearest upcoming, else the oldest undated. */
+  function pickNext(open, t) {
+    var dueToday = open.filter(function (it) { return it.due === t; });
+    if (dueToday.length) return dueToday[0];
+    var upcoming = open.filter(function (it) { return it.due > t; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
+    if (upcoming.length) return upcoming[0];
+    return open.filter(function (it) { return !it.due; })[0] || null;
+  }
+
   function render() {
     var t = today();
+    var now = new Date();
+    $('dateLine').textContent = WEEK[now.getDay()] + ' · ' + (now.getMonth() + 1) + '月' + now.getDate() + '日';
+
+    var live = state.items.filter(function (it) { return !it.deleted; });
+    var open = live.filter(function (it) { return !it.done; });
+    var late = open.filter(function (it) { return it.due && it.due < t; });
+    var doneToday = live.filter(function (it) { return it.done && it.doneAt && M.ymd(new Date(it.doneAt)) === t; });
+    var onPlate = open.filter(function (it) { return it.due && it.due <= t; }).length + doneToday.length;
+
+    // progress ring
+    $('doneNum').textContent = doneToday.length;
+    $('totalNum').textContent = onPlate;
+    var ring = $('ringFg');
+    ring.style.strokeDasharray = RING_LEN;
+    ring.style.strokeDashoffset = RING_LEN * (1 - (onPlate ? doneToday.length / onPlate : 0));
+
+    // overdue card
+    var lc = $('lateCard');
+    $('lateNum').textContent = late.length;
+    $('lateFirst').textContent = late.length ? late[0].title : '没有过期的事';
+    lc.classList.toggle('zero', !late.length);
+    if (!late.length) state.lateOnly = false;
+    lc.classList.toggle('on', !!state.lateOnly);
+    lc.setAttribute('aria-pressed', state.lateOnly ? 'true' : 'false');
+
+    // next card
+    var next = state.lateOnly ? null : pickNext(open, t);
+    var nextEl = $('next');
+    nextEl.hidden = !next;
+    if (next) {
+      $('nextTitle').textContent = next.title;
+      var bits = metaParts(next, t).map(function (x) { return x.text; });
+      if (next.cat) bits.push(next.cat);
+      if (next.note) bits.push(next.note);
+      $('nextMeta').textContent = bits.join(' · ') || '没有日期';
+      nextEl.dataset.id = next.id;
+    }
+
     // categories
     var cats = {};
-    state.items.forEach(function (it) { if (!it.deleted && !it.done && it.cat) cats[it.cat] = (cats[it.cat] || 0) + 1; });
+    open.forEach(function (it) { if (it.cat) cats[it.cat] = (cats[it.cat] || 0) + 1; });
     if (state.cat && !cats[state.cat]) state.cat = '';
     var nav = $('cats');
     nav.innerHTML = '';
     var names = Object.keys(cats).sort();
-    if (names.length) {
+    if (names.length > 1 || state.cat) {
       [''].concat(names).forEach(function (c) {
         var b = el('button', 'chip' + (state.cat === c ? ' on' : ''), c ? c + ' ' + cats[c] : '全部');
         b.type = 'button';
+        b.setAttribute('aria-pressed', state.cat === c ? 'true' : 'false');
         b.addEventListener('click', function () { state.cat = c; render(); });
         nav.appendChild(b);
       });
     }
-    // open items
+
+    // grouped list (the "next" item is shown above, not repeated)
     var list = $('list');
     list.innerHTML = '';
-    var groups = M.groupOpen(state.items, t, state.cat);
-    if (!groups.length) list.appendChild(el('p', 'empty', '没有要做的事。'));
+    var groups = M.groupOpen(state.items, t, state.cat).map(function (g) {
+      return { key: g.key, label: g.label, items: g.items.filter(function (it) { return !next || it.id !== next.id; }) };
+    }).filter(function (g) { return g.items.length && (!state.lateOnly || g.key === 'overdue'); });
+    if (!groups.length && !next) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
     groups.forEach(function (g) {
       list.appendChild(el('h2', 'group ' + g.key, g.label));
-      g.items.forEach(function (it) { list.appendChild(itemRow(it)); });
+      var box = el('div', 'items');
+      g.items.forEach(function (it) { box.appendChild(itemRow(it)); });
+      list.appendChild(box);
     });
-    // done items
-    var done = state.items.filter(function (it) { return it.done && !it.deleted && (!state.cat || it.cat === state.cat); })
+
+    // done
+    var done = live.filter(function (it) { return it.done && (!state.cat || it.cat === state.cat); })
       .sort(function (a, b) { return b.doneAt - a.doneAt; }).slice(0, 50);
     $('doneToggle').textContent = (state.showDone ? '▾ ' : '▸ ') + '已完成 ' + done.length;
-    $('doneSection').hidden = !done.length;
+    $('doneSection').hidden = !done.length || state.lateOnly;
     var dl = $('doneList');
     dl.hidden = !state.showDone;
     dl.innerHTML = '';
     if (state.showDone) done.forEach(function (it) { dl.appendChild(itemRow(it)); });
-    // datalist
+
     var all = {};
     DEFAULT_CATS.forEach(function (c) { all[c] = 1; });
     state.items.forEach(function (it) { if (it.cat) all[it.cat] = 1; });
-    $('catList').innerHTML = Object.keys(all).map(function (c) { return '<option value="' + c.replace(/"/g, '') + '">'; }).join('');
+    var dlist = $('catList');
+    dlist.innerHTML = '';
+    Object.keys(all).forEach(function (c) { var o = document.createElement('option'); o.value = c; dlist.appendChild(o); });
     renderSync();
   }
 
@@ -156,6 +221,13 @@
       txt.textContent = '已同步 ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2);
     } else txt.textContent = '已同步';
   }
+
+  $('lateCard').addEventListener('click', function () {
+    if (!$('lateCard').classList.contains('zero')) { state.lateOnly = !state.lateOnly; render(); }
+  });
+  $('progressCard').addEventListener('click', function () { state.lateOnly = false; state.cat = ''; render(); });
+  $('nextTick').addEventListener('click', function () { var id = $('next').dataset.id; if (id) tickItem(id, $('next')); });
+  $('nextBody').addEventListener('click', function () { var id = $('next').dataset.id; if (id) openEditor(id); });
 
   // ---- editor ----
   function openEditor(id) {

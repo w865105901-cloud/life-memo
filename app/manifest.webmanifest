@@ -2,8 +2,8 @@
   "name": "生活备忘录",
   "short_name": "备忘",
   "display": "standalone",
-  "background_color": "#f6f5f2",
-  "theme_color": "#f6f5f2",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }

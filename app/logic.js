@@ -103,8 +103,8 @@
     });
     return [
       { key: 'overdue', label: '过期', items: open.filter(function (it) { return it.due && it.due < today; }) },
-      { key: 'today', label: '今天', items: open.filter(function (it) { return it.due === today; }) },
-      { key: 'week', label: '未来 7 天', items: open.filter(function (it) { return it.due > today && it.due <= in7; }) },
+      { key: 'today', label: '今天还有', items: open.filter(function (it) { return it.due === today; }) },
+      { key: 'week', label: '接下来 7 天', items: open.filter(function (it) { return it.due > today && it.due <= in7; }) },
       { key: 'later', label: '以后', items: open.filter(function (it) { return it.due > in7; }) },
       { key: 'nodate', label: '没有日期', items: open.filter(function (it) { return !it.due; }) }
     ].filter(function (g) { return g.items.length; });
