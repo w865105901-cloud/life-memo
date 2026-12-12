@@ -176,6 +176,8 @@ function writeTodayDoc_(items) {
 
   var doc = DocumentApp.openById(id);
   var bodyEl = doc.getBody();
+  // Docs refuses to clear a body whose last element is a list item, so end it with a paragraph first.
+  bodyEl.appendParagraph('');
   bodyEl.clear();
   bodyEl.appendParagraph('生活备忘录 · ' + today).setHeading(DocumentApp.ParagraphHeading.HEADING1);
   bodyEl.appendParagraph('更新于 ' + Utilities.formatDate(now, tz, 'yyyy-MM-dd HH:mm') +
@@ -189,6 +191,7 @@ function writeTodayDoc_(items) {
     bodyEl.appendParagraph('过去 24 小时完成').setHeading(DocumentApp.ParagraphHeading.HEADING2);
     doneRecent.forEach(function (it) { bodyEl.appendListItem('✓ ' + it.title); });
   }
+  bodyEl.appendParagraph('');
   doc.saveAndClose();
 }
 
