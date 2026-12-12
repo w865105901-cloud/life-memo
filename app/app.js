@@ -18,7 +18,7 @@
     lastSync: LS.get('lastSync', 0),
     dirty: LS.get('dirty', false),
     cat: '',
-    lateOnly: false,
+    starOnly: false,
     showDone: false,
     editing: null,
     syncing: false,
@@ -80,14 +80,16 @@
 
   function metaParts(it, t) {
     var out = [];
-    if (it.due) out.push({ text: dueLabel(it.due), cls: it.done ? '' : (it.due < t ? 'late' : (it.due === t ? 'now' : '')) });
+    if (it.star && !it.done) out.push({ text: '★ 要紧', cls: 'star' });
+    var w = M.whenLabel(it, t);
+    if (w) out.push({ text: w.text, cls: it.done ? '' : (w.kind === 'today' ? 'now' : (w.kind === 'late' ? 'late' : '')) });
     if (it.repeat) out.push({ text: '↻ ' + REPEAT_TEXT[it.repeat], cls: 'rep' });
     return out;
   }
 
   function itemRow(it) {
     var t = today();
-    var row = el('div', 'item' + (it.done ? ' is-done' : '') + (!it.done && it.due && it.due < t ? ' late' : ''));
+    var row = el('div', 'item' + (it.done ? ' is-done' : '') + (it.star && !it.done ? ' star' : ''));
     var tick = el('button', 'tick');
     tick.type = 'button';
     tick.setAttribute('aria-label', it.done ? '取消完成：' + it.title : '完成：' + it.title);
@@ -108,65 +110,55 @@
     return row;
   }
 
-  /** The one thing to do next: first item due today, else the nearest upcoming, else the oldest undated. */
-  function pickNext(open, t) {
-    var dueToday = open.filter(function (it) { return it.due === t; });
-    if (dueToday.length) return dueToday[0];
-    var upcoming = open.filter(function (it) { return it.due > t; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
-    if (upcoming.length) return upcoming[0];
-    return open.filter(function (it) { return !it.due; })[0] || null;
-  }
-
   function render() {
     var t = today();
     var now = new Date();
     $('dateLine').textContent = WEEK[now.getDay()] + ' · ' + (now.getMonth() + 1) + '月' + now.getDate() + '日';
 
     var live = state.items.filter(function (it) { return !it.deleted; });
-    var open = live.filter(function (it) { return !it.done; });
-    var late = open.filter(function (it) { return it.due && it.due < t; });
+    var openAll = M.sortOpen(state.items, '');
+    var stars = openAll.filter(function (it) { return it.star; });
     var doneToday = live.filter(function (it) { return it.done && it.doneAt && M.ymd(new Date(it.doneAt)) === t; });
-    var onPlate = open.filter(function (it) { return it.due && it.due <= t; }).length + doneToday.length;
+    var onPlate = openAll.filter(function (it) { return it.star || (it.due && it.due <= t); }).length + doneToday.length;
 
-    // progress ring
+    // left card: ticked today; the ring fills against what is on today's plate (要紧 + due today)
     $('doneNum').textContent = doneToday.length;
-    $('totalNum').textContent = onPlate;
     var ring = $('ringFg');
     ring.style.strokeDasharray = RING_LEN;
     ring.style.strokeDashoffset = RING_LEN * (1 - (onPlate ? doneToday.length / onPlate : 0));
 
-    // overdue card
-    var lc = $('lateCard');
-    $('lateNum').textContent = late.length;
-    $('lateFirst').textContent = late.length ? late[0].title : '没有过期的事';
-    lc.classList.toggle('zero', !late.length);
-    if (!late.length) state.lateOnly = false;
-    lc.classList.toggle('on', !!state.lateOnly);
-    lc.setAttribute('aria-pressed', state.lateOnly ? 'true' : 'false');
+    // right card: 要紧
+    var sc = $('starCard');
+    $('starNum').textContent = stars.length;
+    $('starFirst').textContent = stars.length ? stars[0].title + (stars.length > 1 ? ' 等' : '') : '没有标要紧的';
+    sc.classList.toggle('zero', !stars.length);
+    if (!stars.length) state.starOnly = false;
+    sc.classList.toggle('on', !!state.starOnly);
+    sc.setAttribute('aria-pressed', state.starOnly ? 'true' : 'false');
 
-    // next card
-    var next = state.lateOnly ? null : pickNext(open, t);
+    // big card
+    var first = M.pickFirst(openAll, t);
     var nextEl = $('next');
-    nextEl.hidden = !next;
-    if (next) {
-      $('nextTitle').textContent = next.title;
-      var bits = metaParts(next, t).map(function (x) { return x.text; });
-      if (next.cat) bits.push(next.cat);
-      if (next.note) bits.push(next.note);
-      $('nextMeta').textContent = bits.join(' · ') || '没有日期';
-      nextEl.dataset.id = next.id;
+    nextEl.hidden = !first || !!state.starOnly;
+    if (first) {
+      $('nextTitle').textContent = first.title;
+      var bits = metaParts(first, t).filter(function (x) { return x.cls !== 'star'; }).map(function (x) { return x.text; });
+      if (first.cat) bits.push(first.cat);
+      if (first.note) bits.push(first.note);
+      $('nextMeta').textContent = bits.join(' · ');
+      nextEl.dataset.id = first.id;
     }
 
     // categories
     var cats = {};
-    open.forEach(function (it) { if (it.cat) cats[it.cat] = (cats[it.cat] || 0) + 1; });
+    openAll.forEach(function (it) { if (it.cat) cats[it.cat] = (cats[it.cat] || 0) + 1; });
     if (state.cat && !cats[state.cat]) state.cat = '';
     var nav = $('cats');
     nav.innerHTML = '';
     var names = Object.keys(cats).sort();
     if (names.length > 1 || state.cat) {
       [''].concat(names).forEach(function (c) {
-        var b = el('button', 'chip' + (state.cat === c ? ' on' : ''), c ? c + ' ' + cats[c] : '全部');
+        var b = el('button', 'chip' + (state.cat === c ? ' on' : ''), c ? c + ' ' + cats[c] : '全部 ' + openAll.length);
         b.type = 'button';
         b.setAttribute('aria-pressed', state.cat === c ? 'true' : 'false');
         b.addEventListener('click', function () { state.cat = c; render(); });
@@ -174,25 +166,23 @@
       });
     }
 
-    // grouped list (the "next" item is shown above, not repeated)
+    // one list: 要紧 first, then in the order added (the big card's item is not repeated)
     var list = $('list');
     list.innerHTML = '';
-    var groups = M.groupOpen(state.items, t, state.cat).map(function (g) {
-      return { key: g.key, label: g.label, items: g.items.filter(function (it) { return !next || it.id !== next.id; }) };
-    }).filter(function (g) { return g.items.length && (!state.lateOnly || g.key === 'overdue'); });
-    if (!groups.length && !next) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
-    groups.forEach(function (g) {
-      list.appendChild(el('h2', 'group ' + g.key, g.label));
-      var box = el('div', 'items');
-      g.items.forEach(function (it) { box.appendChild(itemRow(it)); });
-      list.appendChild(box);
+    var shown = M.sortOpen(state.items, state.cat).filter(function (it) {
+      if (state.starOnly) return it.star;
+      return !(first && !nextEl.hidden && it.id === first.id);
     });
+    if (!shown.length && nextEl.hidden) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
+    var box = el('div', 'items');
+    shown.forEach(function (it) { box.appendChild(itemRow(it)); });
+    list.appendChild(box);
 
     // done
     var done = live.filter(function (it) { return it.done && (!state.cat || it.cat === state.cat); })
       .sort(function (a, b) { return b.doneAt - a.doneAt; }).slice(0, 50);
     $('doneToggle').textContent = (state.showDone ? '▾ ' : '▸ ') + '已完成 ' + done.length;
-    $('doneSection').hidden = !done.length || state.lateOnly;
+    $('doneSection').hidden = !done.length || state.starOnly;
     var dl = $('doneList');
     dl.hidden = !state.showDone;
     dl.innerHTML = '';
@@ -222,27 +212,44 @@
     } else txt.textContent = '已同步';
   }
 
-  $('lateCard').addEventListener('click', function () {
-    if (!$('lateCard').classList.contains('zero')) { state.lateOnly = !state.lateOnly; render(); }
+  $('starCard').addEventListener('click', function () {
+    if (!$('starCard').classList.contains('zero')) { state.starOnly = !state.starOnly; render(); }
   });
-  $('progressCard').addEventListener('click', function () { state.lateOnly = false; state.cat = ''; render(); });
+  $('progressCard').addEventListener('click', function () { state.starOnly = false; state.cat = ''; render(); });
   $('nextTick').addEventListener('click', function () { var id = $('next').dataset.id; if (id) tickItem(id, $('next')); });
   $('nextBody').addEventListener('click', function () { var id = $('next').dataset.id; if (id) openEditor(id); });
 
   // ---- editor ----
+  var draft = { star: false, when: '' };
+
+  function paintEditor() {
+    $('fStar').setAttribute('aria-pressed', draft.star ? 'true' : 'false');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-when]'), function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-when') === draft.when && draft.when !== 'date' ? 'true' : 'false');
+    });
+  }
+
   function openEditor(id) {
     var it = state.items.filter(function (x) { return x.id === id; })[0];
     if (!it) return;
     state.editing = id;
+    draft = { star: !!it.star, when: it.when || (it.due ? 'date' : '') };
     $('fTitle').value = it.title;
-    $('fDue').value = it.due || '';
+    $('fDue').value = draft.when === 'date' ? it.due : '';
     $('fCat').value = it.cat || '';
     $('fRepeat').value = it.repeat || '';
     $('fNote').value = it.note || '';
+    paintEditor();
     $('editor').showModal();
   }
 
   function closeEditor() { state.editing = null; $('editor').close(); }
+
+  $('fStar').addEventListener('click', function () { draft.star = !draft.star; paintEditor(); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-when]'), function (b) {
+    b.addEventListener('click', function () { draft.when = b.getAttribute('data-when'); $('fDue').value = ''; paintEditor(); });
+  });
+  $('fDue').addEventListener('change', function () { draft.when = $('fDue').value ? 'date' : ''; paintEditor(); });
 
   $('editForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -251,8 +258,13 @@
     if (!title) return;
     state.items = state.items.map(function (it) {
       if (it.id !== id) return it;
+      var when = draft.when;
+      var due;
+      if (when === 'date') due = $('fDue').value;
+      else if (when === it.when && it.due) due = it.due; // unchanged rough choice keeps its date
+      else due = M.dueForWhen(when, today());
       return Object.assign({}, it, {
-        title: title, due: $('fDue').value, cat: $('fCat').value.trim(),
+        title: title, star: draft.star, when: when, due: due, cat: $('fCat').value.trim(),
         repeat: $('fRepeat').value, note: $('fNote').value.trim(), updated: Date.now()
       });
     });
@@ -268,12 +280,6 @@
     closeEditor();
     save(true);
   });
-  Array.prototype.forEach.call(document.querySelectorAll('[data-due]'), function (b) {
-    b.addEventListener('click', function () {
-      var v = b.getAttribute('data-due');
-      $('fDue').value = v === '' ? '' : M.addDays(today(), Number(v));
-    });
-  });
 
   // ---- add ----
   $('addForm').addEventListener('submit', function (ev) {
@@ -282,7 +288,7 @@
     if (!title) return;
     var now = Date.now();
     state.items = state.items.concat([{
-      id: M.newId(), title: title, done: false, due: '', cat: state.cat, repeat: '', note: '',
+      id: M.newId(), title: title, done: false, due: '', when: '', star: !!state.starOnly, cat: state.cat, repeat: '', note: '',
       doneAt: 0, updated: now, created: now, deleted: false, nextId: ''
     }]);
     $('addInput').value = '';

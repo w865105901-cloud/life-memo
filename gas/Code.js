@@ -10,8 +10,9 @@
  */
 
 var SHEET_NAME = '事项';
-var HEADERS = ['事项', '完成', '截止', '分类', '重复', '备注', '完成时间', 'id', 'updated', 'deleted', 'nextId', 'doneAt'];
-var KEYS = ['title', 'done', 'due', 'cat', 'repeat', 'note', 'doneTime', 'id', 'updated', 'deleted', 'nextId', 'doneAt'];
+var HEADERS = ['事项', '完成', '日期', '分类', '重复', '备注', '完成时间', 'id', 'updated', 'deleted', 'nextId', 'doneAt', '要紧', '大概时间', 'when', 'created'];
+var KEYS = ['title', 'done', 'due', 'cat', 'repeat', 'note', 'doneTime', 'id', 'updated', 'deleted', 'nextId', 'doneAt', 'starMark', 'whenText', 'when', 'created'];
+var WHEN_LABEL = { today: '今天', week: '这周', month: '这个月', later: '不急', date: '具体日期' };
 var REPEAT_LABEL = { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' };
 var PURGE_DAYS = 60;
 
@@ -96,7 +97,10 @@ function normalise_(it) {
     doneAt: Number(it.doneAt || 0),
     updated: Number(it.updated || 0),
     deleted: it.deleted === true || it.deleted === 'TRUE' || it.deleted === 'true',
-    nextId: String(it.nextId || '')
+    nextId: String(it.nextId || ''),
+    star: it.star === true || it.star === 'true' || it.star === 'TRUE',
+    when: String(it.when || ''),
+    created: Number(it.created || 0)
   };
 }
 
@@ -114,6 +118,7 @@ function readItems_() {
     var o = {};
     KEYS.forEach(function (k, i) { o[k] = r[i]; });
     o.done = r[1] === '✓';
+    o.star = r[12] === '★';
     o.repeat = reverseRepeat_(r[4]);
     return normalise_(o);
   }).filter(function (it) { return it.id; });
@@ -126,7 +131,8 @@ function writeItems_(items) {
     return [
       it.title, it.done ? '✓' : '', it.due, it.cat, REPEAT_LABEL[it.repeat] || '', it.note,
       it.doneAt ? fmtTime_(it.doneAt) : '', it.id, String(it.updated), it.deleted ? 'TRUE' : '', it.nextId,
-      it.doneAt ? String(it.doneAt) : ''
+      it.doneAt ? String(it.doneAt) : '',
+      it.star ? '★' : '', WHEN_LABEL[it.when] || '', it.when, it.created ? String(it.created) : ''
     ];
   });
   var last = sh.getLastRow();
@@ -146,9 +152,8 @@ function reverseRepeat_(label) {
 function compareItems_(a, b) {
   if (a.deleted !== b.deleted) return a.deleted ? 1 : -1;
   if (a.done !== b.done) return a.done ? 1 : -1;
-  var da = a.due || '9999-99-99', db = b.due || '9999-99-99';
-  if (da !== db) return da < db ? -1 : 1;
-  return a.title < b.title ? -1 : 1;
+  if (a.star !== b.star) return a.star ? -1 : 1;
+  return (a.created || a.updated) - (b.created || b.updated);
 }
 
 function fmtTime_(ms) {
@@ -161,14 +166,12 @@ function writeTodayDoc_(items) {
   var tz = 'Australia/Melbourne';
   var now = new Date();
   var today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
-  var in7 = Utilities.formatDate(new Date(now.getTime() + 7 * 86400000), tz, 'yyyy-MM-dd');
   var open = items.filter(function (it) { return !it.done && !it.deleted; }).sort(compareItems_);
   var groups = [
-    ['过期', open.filter(function (it) { return it.due && it.due < today; })],
-    ['今天', open.filter(function (it) { return it.due === today; })],
-    ['未来 7 天', open.filter(function (it) { return it.due > today && it.due <= in7; })],
-    ['以后', open.filter(function (it) { return it.due > in7; })],
-    ['没有日期', open.filter(function (it) { return !it.due; })]
+    ['要紧', open.filter(function (it) { return it.star; })],
+    ['今天和拖着的', open.filter(function (it) { return !it.star && it.due && it.due <= today; })],
+    ['其他', open.filter(function (it) { return !it.star && !(it.due && it.due <= today) && it.when !== 'later'; })],
+    ['不急', open.filter(function (it) { return !it.star && it.when === 'later'; })]
   ];
   var doneRecent = items.filter(function (it) {
     return it.done && !it.deleted && Number(it.doneAt) > now.getTime() - 86400000;
@@ -185,7 +188,7 @@ function writeTodayDoc_(items) {
   groups.forEach(function (g) {
     if (!g[1].length) return;
     bodyEl.appendParagraph(g[0] + '（' + g[1].length + '）').setHeading(DocumentApp.ParagraphHeading.HEADING2);
-    g[1].forEach(function (it) { bodyEl.appendListItem(line_(it)); });
+    g[1].forEach(function (it) { bodyEl.appendListItem(line_(it, today)); });
   });
   if (doneRecent.length) {
     bodyEl.appendParagraph('过去 24 小时完成').setHeading(DocumentApp.ParagraphHeading.HEADING2);
@@ -195,14 +198,28 @@ function writeTodayDoc_(items) {
   doc.saveAndClose();
 }
 
-function line_(it) {
+function line_(it, today) {
   var parts = [it.title];
-  if (it.due) parts.push('截止 ' + it.due);
+  var w = whenText_(it, today);
+  if (w) parts.push(w);
   if (it.cat) parts.push('[' + it.cat + ']');
   if (it.repeat) parts.push('(' + (REPEAT_LABEL[it.repeat] || it.repeat) + ')');
   var s = parts.join('  ');
   if (it.note) s += ' — ' + it.note;
   return s;
+}
+
+/** Same wording as the app: rough times, nothing marked as overdue. */
+function whenText_(it, today) {
+  if (!it.due) return it.when === 'later' ? '不急' : '';
+  if (it.due < today) {
+    var days = Math.round((new Date(today + 'T00:00:00Z') - new Date(it.due + 'T00:00:00Z')) / 86400000);
+    return '拖了 ' + days + ' 天';
+  }
+  if (it.due === today) return '今天';
+  if (it.when === 'week') return '这周';
+  if (it.when === 'month') return '这个月';
+  return it.due;
 }
 
 function json_(obj) {

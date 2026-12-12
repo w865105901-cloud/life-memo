@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="备忘">
-<meta name="theme-color" content="#07080c">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <title>生活备忘录</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -31,17 +31,17 @@
         <circle cx="29" cy="29" r="24" class="ring-bg"></circle>
         <circle id="ringFg" cx="29" cy="29" r="24" class="ring-fg"></circle>
       </svg>
-      <span class="stat-text"><span class="big"><span id="doneNum">0</span><span class="of">/<span id="totalNum">0</span></span></span><span class="small">今天已完成</span></span>
+      <span class="stat-text"><span id="doneNum" class="big">0</span><span class="small">今天勾掉</span></span>
     </button>
-    <button id="lateCard" class="card stat late" type="button">
-      <span id="lateNum" class="big late-num">0</span>
-      <span class="stat-text"><span class="late-label">过期</span><span id="lateFirst" class="small ellipsis"></span></span>
+    <button id="starCard" class="card stat hot" type="button" aria-pressed="false">
+      <span id="starNum" class="big hot-num">0</span>
+      <span class="stat-text"><span class="hot-label">要紧</span><span id="starFirst" class="small ellipsis"></span></span>
     </button>
   </section>
 
   <section id="next" class="next" hidden>
     <div class="next-top">
-      <span class="next-label">下一件</span>
+      <span class="next-label">先做这件</span>
       <button id="nextTick" class="next-tick" type="button" aria-label="完成这一件"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>
     </div>
     <button id="nextBody" class="next-body" type="button">
@@ -68,10 +68,21 @@
 
 <dialog id="editor" class="sheet">
   <form id="editForm" method="dialog">
-    <input id="fTitle" class="f-title" type="text" placeholder="事项" required aria-label="事项">
-    <label>截止日期
-      <span class="row"><input id="fDue" type="date"><button type="button" class="chip" data-due="0">今天</button><button type="button" class="chip" data-due="1">明天</button><button type="button" class="chip" data-due="">无</button></span>
-    </label>
+    <div class="title-row">
+      <input id="fTitle" class="f-title" type="text" placeholder="事项" required aria-label="事项">
+      <button type="button" id="fStar" class="star-btn" aria-pressed="false">★ 要紧</button>
+    </div>
+    <div class="field">
+      <span class="field-label">大概什么时候</span>
+      <div class="chips" id="fWhen">
+        <button type="button" class="chip" data-when="today">今天</button>
+        <button type="button" class="chip" data-when="week">这周</button>
+        <button type="button" class="chip" data-when="month">这个月</button>
+        <button type="button" class="chip" data-when="later">不急</button>
+        <button type="button" class="chip" data-when="">不写</button>
+      </div>
+      <label class="inline">或者具体哪天 <input id="fDue" type="date"></label>
+    </div>
     <label>分类 <input id="fCat" type="text" list="catList" placeholder="家里、购物、账单…"></label>
     <datalist id="catList"></datalist>
     <label>重复

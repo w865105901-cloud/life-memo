@@ -9,10 +9,10 @@ const post = async (label, items) => {
     console.log(label, 'HTML:', text.slice(0, 400)); process.exit(1);
   }
 };
-const base = { id: 'test-sync-1', title: '同步测试（可删）', due: new Date().toISOString().slice(0, 10), cat: '测试', repeat: '', note: '后端测试', nextId: '' };
+const base = { id: 'test-sync-1', title: '同步测试（可删）', due: new Date().toISOString().slice(0, 10), cat: '测试', repeat: '', note: '后端测试', nextId: '', star: true, when: 'week', created: 1 };
 let t = Date.now();
 let r = await post('tick', [{ ...base, done: true, doneAt: t, updated: t, deleted: false }]);
-console.log('tick', r.items.map(i => [i.id, i.done, i.doneAt > 0]));
+console.log('tick', r.items.map(i => [i.id, i.done, i.doneAt > 0, i.star, i.when]));
 r = await post('stale', [{ ...base, done: false, doneAt: 0, updated: t - 1000, deleted: false }]);
 console.log('stale ignored', r.items.map(i => [i.id, i.done]));
 t = Date.now();

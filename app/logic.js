@@ -92,26 +92,75 @@
   }
 
   /** Groups for the open list, in display order. */
-  function groupOpen(items, today, cat) {
-    var in7 = addDays(today, 7);
-    var open = items.filter(function (it) {
+  var WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+  function daysBetween(a, b) { return Math.round((parseYmd(b) - parseYmd(a)) / 86400000); }
+
+  /** Last day (Sunday) of the week that holds `today`; weeks run Monday to Sunday. */
+  function endOfWeek(today) {
+    var d = parseYmd(today);
+    return addDays(today, (7 - d.getDay()) % 7);
+  }
+
+  function endOfMonth(today) {
+    var d = parseYmd(today);
+    return ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+  }
+
+  /** Rough time choice -> the date it stands for. 'later' and '' carry no date. */
+  function dueForWhen(when, today) {
+    if (when === 'today') return today;
+    if (when === 'week') return endOfWeek(today);
+    if (when === 'month') return endOfMonth(today);
+    return '';
+  }
+
+  /**
+   * Text for an item's time, never alarming: { text, kind } with kind
+   * 'today' | 'late' (slipped, shown muted) | 'plain'.
+   */
+  function whenLabel(it, today) {
+    if (!it.due) return it.when === 'later' ? { text: '不急', kind: 'plain' } : null;
+    if (it.due < today) return { text: '拖了 ' + daysBetween(it.due, today) + ' 天', kind: 'late' };
+    if (it.due === today) return { text: '今天', kind: 'today' };
+    var d = parseYmd(it.due);
+    var md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    if (it.when === 'week' || it.when === 'month') {
+      if (it.due <= endOfWeek(today)) return { text: '这周', kind: 'plain' };
+      if (it.due <= endOfMonth(today)) return { text: '这个月', kind: 'plain' };
+      return { text: md + '前', kind: 'plain' };
+    }
+    if (it.due === addDays(today, 1)) return { text: '明天', kind: 'plain' };
+    var diff = daysBetween(today, it.due);
+    if (diff < 7) return { text: WEEK[d.getDay()] + ' ' + md, kind: 'plain' };
+    return { text: md, kind: 'plain' };
+  }
+
+  function createdOf(it) { return Number(it.created || it.updated || 0); }
+
+  /** Open items: 要紧 first, then in the order they were added. */
+  function sortOpen(items, cat) {
+    return items.filter(function (it) {
       return !it.done && !it.deleted && (!cat || it.cat === cat);
     }).sort(function (a, b) {
-      var da = a.due || '9999', db = b.due || '9999';
-      if (da !== db) return da < db ? -1 : 1;
-      return (a.created || a.updated) - (b.created || b.updated);
+      if (!!a.star !== !!b.star) return a.star ? -1 : 1;
+      return createdOf(a) - createdOf(b);
     });
-    return [
-      { key: 'overdue', label: '过期', items: open.filter(function (it) { return it.due && it.due < today; }) },
-      { key: 'today', label: '今天还有', items: open.filter(function (it) { return it.due === today; }) },
-      { key: 'week', label: '接下来 7 天', items: open.filter(function (it) { return it.due > today && it.due <= in7; }) },
-      { key: 'later', label: '以后', items: open.filter(function (it) { return it.due > in7; }) },
-      { key: 'nodate', label: '没有日期', items: open.filter(function (it) { return !it.due; }) }
-    ].filter(function (g) { return g.items.length; });
+  }
+
+  /** The one to do first: the first 要紧 item, else one due today or slipped, else the oldest. */
+  function pickFirst(open, today) {
+    var star = open.filter(function (it) { return it.star; });
+    if (star.length) return star[0];
+    var due = open.filter(function (it) { return it.due && it.due <= today; })
+      .sort(function (a, b) { return a.due < b.due ? -1 : (a.due > b.due ? 1 : createdOf(a) - createdOf(b)); });
+    if (due.length) return due[0];
+    return open[0] || null;
   }
 
   var api = { ymd: ymd, addDays: addDays, nextDue: nextDue, newId: newId, toggleDone: toggleDone,
-    mergeFromServer: mergeFromServer, groupOpen: groupOpen };
+    mergeFromServer: mergeFromServer, dueForWhen: dueForWhen, whenLabel: whenLabel,
+    sortOpen: sortOpen, pickFirst: pickFirst, endOfWeek: endOfWeek };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Memo = api;
 })(this);

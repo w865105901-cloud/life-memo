@@ -59,11 +59,30 @@ test('client merge keeps edits made during sync and drops purged items', () => {
   assert.equal(out.find((i) => i.id === 'a').title, 'edited');
 });
 
-test('groups', () => {
+test('rough times and labels', () => {
+  const t = '2026-12-12'; // a Saturday
+  assert.equal(L.endOfWeek(t), '2026-12-13');
+  assert.equal(L.endOfWeek('2026-12-14'), '2026-12-20');
+  assert.equal(L.dueForWhen('week', t), '2026-12-13');
+  assert.equal(L.dueForWhen('month', t), '2026-12-31');
+  assert.equal(L.dueForWhen('later', t), '');
+  assert.deepEqual(L.whenLabel(item({ due: '2026-12-13', when: 'week' }), t), { text: '这周', kind: 'plain' });
+  assert.deepEqual(L.whenLabel(item({ due: '2026-12-31', when: 'month' }), t), { text: '这个月', kind: 'plain' });
+  assert.deepEqual(L.whenLabel(item({ due: '2026-12-10', when: 'week' }), t), { text: '拖了 2 天', kind: 'late' });
+  assert.deepEqual(L.whenLabel(item({ due: '', when: 'later' }), t), { text: '不急', kind: 'plain' });
+  assert.equal(L.whenLabel(item({ due: '' }), t), null);
+  assert.equal(L.whenLabel(item({ due: '2026-12-13', when: 'date' }), t).text, '明天');
+});
+
+test('order: 要紧 first, then by when added; first pick', () => {
   const t = '2026-12-12';
-  const items = [item({ id: '1', due: '2026-12-10' }), item({ id: '2', due: t }), item({ id: '3', due: '2026-12-14' }),
-    item({ id: '4', due: '2027-03-01' }), item({ id: '5' }), item({ id: '6', done: true }), item({ id: '7', deleted: true })];
-  const g = L.groupOpen(items, t, '');
-  assert.deepEqual(g.map((x) => x.key), ['overdue', 'today', 'week', 'later', 'nodate']);
-  assert.equal(g.reduce((n, x) => n + x.items.length, 0), 5);
+  const items = [item({ id: '1', created: 1 }), item({ id: '2', created: 2, star: true }),
+    item({ id: '3', created: 3, due: '2026-12-01' }), item({ id: '4', created: 4, star: true }),
+    item({ id: '5', created: 0, done: true }), item({ id: '6', created: 5, deleted: true })];
+  const open = L.sortOpen(items, '');
+  assert.deepEqual(open.map((i) => i.id), ['2', '4', '1', '3']);
+  assert.equal(L.pickFirst(open, t).id, '2');
+  const noStar = L.sortOpen(items.map((i) => Object.assign({}, i, { star: false })), '');
+  assert.equal(L.pickFirst(noStar, t).id, '3');
+  assert.equal(L.pickFirst(noStar.filter((i) => i.id !== '3'), t).id, '1');
 });
