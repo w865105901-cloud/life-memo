@@ -205,3 +205,8 @@ h1 { margin: 2px 0 0; font-size: 32px; font-weight: 800; letter-spacing: 0.02em;
 .note-date { color: var(--faint); font-size: 12px; }
 .sheet .n-body { margin-top: 10px; min-height: 44vh; line-height: 1.6; font-size: 16px; resize: vertical; }
 .to-task { margin-top: 10px; width: 100%; background: var(--card-2); border: 1px dashed var(--line); border-radius: 12px; padding: 10px; color: var(--muted); font-size: 14px; min-height: 44px; }
+
+/* list starts right under the header (12-13: no stat cards, no big card) */
+.cats { margin-top: 18px; }
+#list { margin-top: 12px; }
+.cats:empty { display: none; }

@@ -20,7 +20,6 @@
     cat: '',
     tab: 'todo',
     noteEditing: null,
-    starOnly: false,
     showDone: false,
     editing: null,
     syncing: false,
@@ -62,7 +61,6 @@
   }
 
   var REPEAT_TEXT = { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' };
-  var RING_LEN = 2 * Math.PI * 24;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -119,37 +117,6 @@
 
     var live = state.items.filter(function (it) { return !it.deleted && it.kind !== 'note'; });
     var openAll = M.sortOpen(state.items, '', t);
-    var stars = openAll.filter(function (it) { return M.isUrgent(it, t); });
-    var doneToday = live.filter(function (it) { return it.done && it.doneAt && M.ymd(new Date(it.doneAt)) === t; });
-    var onPlate = openAll.filter(function (it) { return M.isUrgent(it, t) || (it.due && it.due <= t); }).length + doneToday.length;
-
-    // left card: ticked today; the ring fills against what is on today's plate (要紧 + due today)
-    $('doneNum').textContent = doneToday.length;
-    var ring = $('ringFg');
-    ring.style.strokeDasharray = RING_LEN;
-    ring.style.strokeDashoffset = RING_LEN * (1 - (onPlate ? doneToday.length / onPlate : 0));
-
-    // right card: 要紧
-    var sc = $('starCard');
-    $('starNum').textContent = stars.length;
-    $('starFirst').textContent = stars.length ? stars[0].title + (stars.length > 1 ? ' 等' : '') : '没有标要紧的';
-    sc.classList.toggle('zero', !stars.length);
-    if (!stars.length) state.starOnly = false;
-    sc.classList.toggle('on', !!state.starOnly);
-    sc.setAttribute('aria-pressed', state.starOnly ? 'true' : 'false');
-
-    // big card
-    var first = M.pickFirst(openAll, t);
-    var nextEl = $('next');
-    nextEl.hidden = !first || !!state.starOnly;
-    if (first) {
-      $('nextTitle').textContent = first.title;
-      var bits = metaParts(first, t).filter(function (x) { return x.cls !== 'star'; }).map(function (x) { return x.text; });
-      if (first.cat) bits.push(first.cat);
-      if (first.note) bits.push(first.note);
-      $('nextMeta').textContent = bits.join(' · ');
-      nextEl.dataset.id = first.id;
-    }
 
     // categories
     var cats = {};
@@ -171,11 +138,8 @@
     // one list: 要紧 first, then in the order added (the big card's item is not repeated)
     var list = $('list');
     list.innerHTML = '';
-    var shown = M.sortOpen(state.items, state.cat, t).filter(function (it) {
-      if (state.starOnly) return M.isUrgent(it, t);
-      return !(first && !nextEl.hidden && it.id === first.id);
-    });
-    if (!shown.length && nextEl.hidden) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
+    var shown = M.sortOpen(state.items, state.cat, t);
+    if (!shown.length) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
     var box = el('div', 'items');
     shown.forEach(function (it) { box.appendChild(itemRow(it)); });
     list.appendChild(box);
@@ -184,7 +148,7 @@
     var done = live.filter(function (it) { return it.done && (!state.cat || it.cat === state.cat); })
       .sort(function (a, b) { return b.doneAt - a.doneAt; }).slice(0, 50);
     $('doneToggle').textContent = (state.showDone ? '▾ ' : '▸ ') + '已完成 ' + done.length;
-    $('doneSection').hidden = !done.length || state.starOnly;
+    $('doneSection').hidden = !done.length;
     var dl = $('doneList');
     dl.hidden = !state.showDone;
     dl.innerHTML = '';
@@ -295,13 +259,6 @@
     } else txt.textContent = '已同步';
   }
 
-  $('starCard').addEventListener('click', function () {
-    if (!$('starCard').classList.contains('zero')) { state.starOnly = !state.starOnly; render(); }
-  });
-  $('progressCard').addEventListener('click', function () { state.starOnly = false; state.cat = ''; render(); });
-  $('nextTick').addEventListener('click', function () { var id = $('next').dataset.id; if (id) tickItem(id, $('next')); });
-  $('nextBody').addEventListener('click', function () { var id = $('next').dataset.id; if (id) openEditor(id); });
-
   // ---- editor ----
   var draft = { star: false, when: '' };
 
@@ -378,7 +335,7 @@
       openNote(n.id);
       return;
     }
-    state.items = state.items.concat([Object.assign(newTask(title, now), { star: !!state.starOnly, cat: state.cat })]);
+    state.items = state.items.concat([Object.assign(newTask(title, now), { cat: state.cat })]);
     save(true);
   });
 
