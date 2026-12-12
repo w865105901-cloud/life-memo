@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="备忘">
+<meta name="theme-color" content="#f6f5f2">
+<title>生活备忘录</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="title-row">
+    <h1>备忘</h1>
+    <button id="syncBtn" class="sync" type="button" aria-label="同步"><span id="syncDot" class="dot"></span><span id="syncText">本机</span></button>
+  </div>
+  <form id="addForm" class="add" autocomplete="off">
+    <input id="addInput" type="text" placeholder="加一件事，回车保存" enterkeyhint="done">
+    <button type="submit" aria-label="添加">＋</button>
+  </form>
+  <nav id="cats" class="cats" aria-label="分类"></nav>
+</header>
+
+<main id="list" class="list"></main>
+
+<section id="doneSection" class="done-section">
+  <button id="doneToggle" type="button" class="done-toggle"></button>
+  <div id="doneList" class="list" hidden></div>
+</section>
+
+<dialog id="editor" class="editor">
+  <form id="editForm" method="dialog">
+    <input id="fTitle" class="f-title" type="text" placeholder="事项" required>
+    <label>截止日期
+      <span class="row"><input id="fDue" type="date"><button type="button" class="chip" data-due="0">今天</button><button type="button" class="chip" data-due="1">明天</button><button type="button" class="chip" data-due="">无</button></span>
+    </label>
+    <label>分类 <input id="fCat" type="text" list="catList" placeholder="家里、购物、账单…"></label>
+    <datalist id="catList"></datalist>
+    <label>重复
+      <select id="fRepeat">
+        <option value="">不重复</option>
+        <option value="daily">每天</option>
+        <option value="weekly">每周</option>
+        <option value="monthly">每月</option>
+        <option value="yearly">每年</option>
+      </select>
+    </label>
+    <label>备注 <textarea id="fNote" rows="3"></textarea></label>
+    <div class="actions">
+      <button type="button" id="fDelete" class="danger">删除</button>
+      <span class="spacer"></span>
+      <button type="button" id="fCancel">取消</button>
+      <button type="submit" id="fSave" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings" class="editor">
+  <form id="setForm" method="dialog">
+    <h2>同步设置</h2>
+    <p class="hint">输入同步码后，联网时会自动同步到你的 Google 表格，Duet 就能看到。不输入也能用，只存在这台手机上。</p>
+    <label>同步码 <input id="sToken" type="text" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+    <p id="sInfo" class="hint"></p>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" id="sClose">关闭</button>
+      <button type="submit" class="primary">保存并同步</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="config.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
