@@ -210,3 +210,18 @@ h1 { margin: 2px 0 0; font-size: 32px; font-weight: 800; letter-spacing: 0.02em;
 .cats { margin-top: 18px; }
 #list { margin-top: 12px; }
 .cats:empty { display: none; }
+
+/* 预览: one small card per category */
+.previews { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pv-card {
+  display: flex; flex-direction: column; gap: 5px; text-align: left; min-width: 0;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 13px 13px;
+}
+.pv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.pv-name { font-weight: 700; font-size: 16px; }
+.pv-count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.pv-urgent { color: var(--hot); font-size: 12px; font-weight: 600; }
+.pv-item { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 全部: small heading per category */
+.group-head { font-size: 14px; font-weight: 700; color: var(--muted); margin: 18px 2px 8px; letter-spacing: 0.04em; }
+.group-head:first-child { margin-top: 0; }

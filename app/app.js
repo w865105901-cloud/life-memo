@@ -87,7 +87,7 @@
     return out;
   }
 
-  function itemRow(it) {
+  function itemRow(it, noTag) {
     var t = today();
     var row = el('div', 'item' + (it.done ? ' is-done' : '') + (!it.done && M.isUrgent(it, t) ? ' star' : ''));
     var tick = el('button', 'tick');
@@ -105,7 +105,7 @@
     }
     row.appendChild(tick);
     row.appendChild(body);
-    if (it.cat) row.appendChild(el('span', 'tag', it.cat));
+    if (it.cat && !noTag) row.appendChild(el('span', 'tag', it.cat));
     row.addEventListener('click', function () { openEditor(it.id); });
     return row;
   }
@@ -118,34 +118,62 @@
     var live = state.items.filter(function (it) { return !it.deleted && it.kind !== 'note'; });
     var openAll = M.sortOpen(state.items, '', t);
 
-    // categories
-    var cats = {};
-    openAll.forEach(function (it) { if (it.cat) cats[it.cat] = (cats[it.cat] || 0) + 1; });
-    if (state.cat && !cats[state.cat]) state.cat = '';
+    // categories: '' = 预览 cards, '*' = 全部 with subheadings, name = one category
+    var OTHER = '其他';
+    var groups = {};
+    openAll.forEach(function (it) { var c = it.cat || OTHER; (groups[c] = groups[c] || []).push(it); });
+    var names = Object.keys(groups).sort(function (a, b) {
+      if (a === OTHER) return 1; if (b === OTHER) return -1; return a < b ? -1 : a > b ? 1 : 0;
+    });
+    if (state.cat && state.cat !== '*' && !groups[state.cat]) state.cat = '';
     var nav = $('cats');
     nav.innerHTML = '';
-    var names = Object.keys(cats).sort();
-    if (names.length > 1 || state.cat) {
-      [''].concat(names).forEach(function (c) {
-        var b = el('button', 'chip' + (state.cat === c ? ' on' : ''), c ? c + ' ' + cats[c] : '全部 ' + openAll.length);
-        b.type = 'button';
-        b.setAttribute('aria-pressed', state.cat === c ? 'true' : 'false');
-        b.addEventListener('click', function () { state.cat = c; render(); });
-        nav.appendChild(b);
-      });
-    }
+    var chips = [['', '预览'], ['*', '全部 ' + openAll.length]].concat(names.map(function (c) { return [c, c + ' ' + groups[c].length]; }));
+    chips.forEach(function (x) {
+      var b = el('button', 'chip' + (state.cat === x[0] ? ' on' : ''), x[1]);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', state.cat === x[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { state.cat = x[0]; render(); window.scrollTo(0, 0); });
+      nav.appendChild(b);
+    });
 
-    // one list: 要紧 first, then in the order added (the big card's item is not repeated)
     var list = $('list');
     list.innerHTML = '';
-    var shown = M.sortOpen(state.items, state.cat, t);
-    if (!shown.length) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
-    var box = el('div', 'items');
-    shown.forEach(function (it) { box.appendChild(itemRow(it)); });
-    list.appendChild(box);
+    if (!openAll.length) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
+    if (state.cat === '') {
+      // preview: one small card per category, tap to open it
+      var grid = el('div', 'previews');
+      names.forEach(function (c) {
+        var its = groups[c];
+        var card = el('button', 'pv-card');
+        card.type = 'button';
+        var head = el('span', 'pv-head');
+        head.appendChild(el('span', 'pv-name', c));
+        head.appendChild(el('span', 'pv-count', String(its.length)));
+        card.appendChild(head);
+        var urgent = its.filter(function (it) { return M.isUrgent(it, t); }).length;
+        if (urgent) card.appendChild(el('span', 'pv-urgent', '★ 要紧 ' + urgent));
+        its.slice(0, 2).forEach(function (it) { card.appendChild(el('span', 'pv-item', it.title)); });
+        card.addEventListener('click', function () { state.cat = c; render(); window.scrollTo(0, 0); });
+        grid.appendChild(card);
+      });
+      list.appendChild(grid);
+    } else if (state.cat === '*') {
+      // everything, under a small heading per category
+      names.forEach(function (c) {
+        list.appendChild(el('h2', 'group-head', c + ' · ' + groups[c].length));
+        var box = el('div', 'items');
+        groups[c].forEach(function (it) { box.appendChild(itemRow(it, true)); });
+        list.appendChild(box);
+      });
+    } else {
+      var box1 = el('div', 'items');
+      groups[state.cat].forEach(function (it) { box1.appendChild(itemRow(it, true)); });
+      list.appendChild(box1);
+    }
 
     // done
-    var done = live.filter(function (it) { return it.done && (!state.cat || it.cat === state.cat); })
+    var done = live.filter(function (it) { return it.done && (state.cat === '' || state.cat === '*' || (it.cat || '其他') === state.cat); })
       .sort(function (a, b) { return b.doneAt - a.doneAt; }).slice(0, 50);
     $('doneToggle').textContent = (state.showDone ? '▾ ' : '▸ ') + '已完成 ' + done.length;
     $('doneSection').hidden = !done.length;
@@ -335,7 +363,7 @@
       openNote(n.id);
       return;
     }
-    state.items = state.items.concat([Object.assign(newTask(title, now), { cat: state.cat })]);
+    state.items = state.items.concat([Object.assign(newTask(title, now), { cat: (state.cat && state.cat !== '*' && state.cat !== '其他') ? state.cat : '' })]);
     save(true);
   });
 
