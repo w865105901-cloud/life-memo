@@ -48,10 +48,11 @@
   <button type="submit" aria-label="添加"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 </form>
 
-<dialog id="editor" class="sheet">
+<dialog id="editor" class="sheet" autofocus>
   <form id="editForm" method="dialog">
     <div class="title-row">
-      <input id="fTitle" class="f-title" type="text" placeholder="事项" required aria-label="事项">
+      <button type="button" id="fTitleView" class="f-title-view" aria-label="改名字"></button>
+      <input id="fTitle" class="f-title" type="text" placeholder="事项" required aria-label="事项" hidden>
       <button type="button" id="fStar" class="star-btn" aria-pressed="false">★ 要紧</button>
     </div>
     <div class="field">
@@ -115,6 +116,7 @@
 </dialog>
 
 <script src="config.js"></script>
+<script src="Sortable.min.js"></script>
 <script src="logic.js"></script>
 <script src="app.js"></script>
 </body>

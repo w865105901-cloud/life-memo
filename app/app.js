@@ -107,7 +107,7 @@
     row.appendChild(tick);
     row.appendChild(body);
     if (it.cat && !noTag) row.appendChild(el('span', 'tag', it.cat));
-    row.addEventListener('click', function () { openEditor(it.id); });
+    row.addEventListener('click', function () { if (!justDragged()) openEditor(it.id); });
     return row;
   }
 
@@ -123,6 +123,11 @@
     var OTHER = '其他';
     var groups = {};
     openAll.forEach(function (it) { var c = it.cat || OTHER; (groups[c] = groups[c] || []).push(it); });
+    // a category someone dragged keeps that order; new items go to its end
+    Object.keys(groups).forEach(function (c) {
+      groups[c] = groups[c].map(function (it, i) { return [Number(it.pos) || 1e12 + i, it]; })
+        .sort(function (x, y) { return x[0] - y[0]; }).map(function (x) { return x[1]; });
+    });
     var names = Object.keys(groups).sort(function (a, b) {
       var ia = state.catOrder.indexOf(a), ib = state.catOrder.indexOf(b);
       if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib);
@@ -144,8 +149,12 @@
       b.type = 'button';
       b.setAttribute('data-cat', c);
       b.setAttribute('aria-pressed', state.cat === c ? 'true' : 'false');
-      b.addEventListener('click', function () { state.cat = state.cat === c ? '' : c; render(); window.scrollTo(0, 0); });
+      b.addEventListener('click', function () { if (justDragged()) return; state.cat = state.cat === c ? '' : c; render(); window.scrollTo(0, 0); });
       nav.appendChild(b);
+    });
+
+    sortable(nav, { draggable: '.chip[data-cat]' }, function () {
+      saveCatOrder(Array.prototype.map.call(nav.querySelectorAll('.chip[data-cat]'), function (x) { return x.getAttribute('data-cat'); }));
     });
 
     var list = $('list');
@@ -154,17 +163,21 @@
     if (state.cat === '') {
       // folded: nothing below the bar
     } else if (state.cat === '*') {
-      // everything, under a small heading per category
+      // everything, under a small heading per category; drag a heading to move the category
+      var groupsBox = el('div', 'groups');
       names.forEach(function (c) {
-        list.appendChild(el('h2', 'group-head', c + ' · ' + groups[c].length));
-        var box = el('div', 'items');
-        groups[c].forEach(function (it) { box.appendChild(itemRow(it, true)); });
-        list.appendChild(box);
+        var g = el('section', 'group-block');
+        g.setAttribute('data-cat', c);
+        g.appendChild(el('h2', 'group-head', c + ' · ' + groups[c].length));
+        g.appendChild(itemsBox(c, groups[c]));
+        groupsBox.appendChild(g);
+      });
+      list.appendChild(groupsBox);
+      sortable(groupsBox, { handle: '.group-head', draggable: '.group-block' }, function () {
+        saveCatOrder(Array.prototype.map.call(groupsBox.children, function (x) { return x.getAttribute('data-cat'); }));
       });
     } else {
-      var box1 = el('div', 'items');
-      groups[state.cat].forEach(function (it) { box1.appendChild(itemRow(it, true)); });
-      list.appendChild(box1);
+      list.appendChild(itemsBox(state.cat, groups[state.cat]));
     }
 
     // done
@@ -298,13 +311,24 @@
     state.editing = id;
     draft = { star: !!it.star, when: it.when || (it.due ? 'date' : '') };
     $('fTitle').value = it.title;
+    $('fTitleView').textContent = it.title;
+    $('fTitleView').hidden = false;
+    $('fTitle').hidden = true;
     $('fDue').value = draft.when === 'date' ? it.due : '';
     $('fCat').value = it.cat || '';
     $('fRepeat').value = it.repeat || '';
     $('fNote').value = it.note || '';
     paintEditor();
     $('editor').showModal();
+    if (document.activeElement === $('fTitle')) $('fTitle').blur();
   }
+
+  // detail page: the name is plain text; tap it to edit
+  $('fTitleView').addEventListener('click', function () {
+    $('fTitleView').hidden = true;
+    $('fTitle').hidden = false;
+    $('fTitle').focus();
+  });
 
   function closeEditor() { state.editing = null; $('editor').close(); }
 
@@ -438,52 +462,40 @@
     }).catch(function () {});
   }
 
-  // ---- hold a category chip, then drag it left or right to reorder ----
-  (function chipDrag() {
-    var nav = $('cats'), timer = null, drag = null, start = null, justDragged = false;
-    function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
-    nav.addEventListener('pointerdown', function (ev) {
-      var chip = ev.target.closest('.chip[data-cat]');
-      if (!chip) return;
-      start = [ev.clientX, ev.clientY];
-      stopTimer();
-      timer = setTimeout(function () {
-        timer = null;
-        drag = { chip: chip, x0: start[0] };
-        chip.classList.add('dragging');
-        if (navigator.vibrate) navigator.vibrate(10);
-      }, 350);
+  // ---- drag to reorder (SortableJS: hold briefly on a phone, then drag) ----
+  var dragEndAt = 0;
+  function justDragged() { return Date.now() - dragEndAt < 400; }
+  function sortable(box, opts, onEnd) {
+    if (!window.Sortable || Sortable.get(box)) return;
+    Sortable.create(box, Object.assign({
+      animation: 150, delay: 220, delayOnTouchOnly: true, touchStartThreshold: 6,
+      ghostClass: 'drag-ghost', chosenClass: 'drag-chosen',
+      onEnd: function (ev) { dragEndAt = Date.now(); if (ev.oldIndex !== ev.newIndex) onEnd(); }
+    }, opts));
+  }
+  function saveCatOrder(order) {
+    state.catOrder = order;
+    LS.set('catOrder', order);
+    setTimeout(render, 0);
+  }
+  function itemsBox(cat, its) {
+    var box = el('div', 'items');
+    its.forEach(function (it) {
+      var row = itemRow(it, true);
+      row.setAttribute('data-id', it.id);
+      box.appendChild(row);
     });
-    nav.addEventListener('pointermove', function (ev) {
-      if (!drag) {
-        if (timer && start && Math.abs(ev.clientX - start[0]) + Math.abs(ev.clientY - start[1]) > 8) stopTimer();
-        return;
-      }
-      drag.chip.style.transform = 'translateX(' + (ev.clientX - drag.x0) + 'px)';
+    sortable(box, { group: { name: 'items-' + cat, pull: false, put: false } }, function () {
+      var now = Date.now();
+      var ids = Array.prototype.map.call(box.children, function (x) { return x.getAttribute('data-id'); });
+      state.items = state.items.map(function (it) {
+        var i = ids.indexOf(it.id);
+        return i < 0 ? it : Object.assign({}, it, { pos: i + 1, updated: now });
+      });
+      setTimeout(function () { save(true); }, 0);
     });
-    // while dragging, the bar must not scroll
-    nav.addEventListener('touchmove', function (ev) { if (drag) ev.preventDefault(); }, { passive: false });
-    nav.addEventListener('contextmenu', function (ev) { if (ev.target.closest('.chip[data-cat]')) ev.preventDefault(); });
-    function end() {
-      stopTimer();
-      if (!drag) return;
-      var chip = drag.chip;
-      drag = null;
-      justDragged = true;
-      setTimeout(function () { justDragged = false; }, 50);
-      var r = chip.getBoundingClientRect(), mid = r.left + r.width / 2;
-      var others = Array.prototype.filter.call(nav.querySelectorAll('.chip[data-cat]'), function (x) { return x !== chip; });
-      var order = others.map(function (x) { return x.getAttribute('data-cat'); });
-      var at = others.filter(function (x) { var q = x.getBoundingClientRect(); return q.left + q.width / 2 < mid; }).length;
-      order.splice(at, 0, chip.getAttribute('data-cat'));
-      state.catOrder = order;
-      LS.set('catOrder', order);
-      render();
-    }
-    nav.addEventListener('pointerup', end);
-    nav.addEventListener('pointercancel', end);
-    nav.addEventListener('click', function (ev) { if (justDragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);
-  })();
+    return box;
+  }
 
   render();
   scheduleSync(300);
