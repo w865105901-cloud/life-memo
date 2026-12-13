@@ -16,7 +16,7 @@
     token: LS.get('token', ''),
     lastSync: LS.get('lastSync', 0),
     dirty: LS.get('dirty', false),
-    cat: '',
+    cat: '*',
     catOrder: LS.get('catOrder', []),
     tab: 'todo',
     noteEditing: null,
