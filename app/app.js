@@ -18,6 +18,7 @@
     lastSync: LS.get('lastSync', 0),
     dirty: LS.get('dirty', false),
     cat: '',
+    catOrder: LS.get('catOrder', []),
     tab: 'todo',
     noteEditing: null,
     showDone: false,
@@ -123,17 +124,27 @@
     var groups = {};
     openAll.forEach(function (it) { var c = it.cat || OTHER; (groups[c] = groups[c] || []).push(it); });
     var names = Object.keys(groups).sort(function (a, b) {
+      var ia = state.catOrder.indexOf(a), ib = state.catOrder.indexOf(b);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib);
       if (a === OTHER) return 1; if (b === OTHER) return -1; return a < b ? -1 : a > b ? 1 : 0;
     });
     if (state.cat && state.cat !== '*' && !groups[state.cat]) state.cat = '';
     var nav = $('cats');
     nav.innerHTML = '';
-    var chips = [['', '预览'], ['*', '全部 ' + openAll.length]].concat(names.map(function (c) { return [c, c + ' ' + groups[c].length]; }));
-    chips.forEach(function (x) {
-      var b = el('button', 'chip' + (state.cat === x[0] ? ' on' : ''), x[1]);
+    // '' = folded: only the bar shows; the dot opens everything
+    var dot = el('button', 'chip dot-chip' + (state.cat === '*' ? ' on' : ''));
+    dot.type = 'button';
+    dot.setAttribute('aria-label', state.cat === '*' ? '收起' : '展开全部 ' + openAll.length);
+    dot.setAttribute('aria-pressed', state.cat === '*' ? 'true' : 'false');
+    dot.appendChild(el('span', 'dot-mark'));
+    dot.addEventListener('click', function () { state.cat = state.cat === '*' ? '' : '*'; render(); window.scrollTo(0, 0); });
+    nav.appendChild(dot);
+    names.forEach(function (c) {
+      var b = el('button', 'chip' + (state.cat === c ? ' on' : ''), c + ' ' + groups[c].length);
       b.type = 'button';
-      b.setAttribute('aria-pressed', state.cat === x[0] ? 'true' : 'false');
-      b.addEventListener('click', function () { state.cat = x[0]; render(); window.scrollTo(0, 0); });
+      b.setAttribute('data-cat', c);
+      b.setAttribute('aria-pressed', state.cat === c ? 'true' : 'false');
+      b.addEventListener('click', function () { state.cat = state.cat === c ? '' : c; render(); window.scrollTo(0, 0); });
       nav.appendChild(b);
     });
 
@@ -141,23 +152,7 @@
     list.innerHTML = '';
     if (!openAll.length) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
     if (state.cat === '') {
-      // preview: one small card per category, tap to open it
-      var grid = el('div', 'previews');
-      names.forEach(function (c) {
-        var its = groups[c];
-        var card = el('button', 'pv-card');
-        card.type = 'button';
-        var head = el('span', 'pv-head');
-        head.appendChild(el('span', 'pv-name', c));
-        head.appendChild(el('span', 'pv-count', String(its.length)));
-        card.appendChild(head);
-        var urgent = its.filter(function (it) { return M.isUrgent(it, t); }).length;
-        if (urgent) card.appendChild(el('span', 'pv-urgent', '★ 要紧 ' + urgent));
-        its.slice(0, 2).forEach(function (it) { card.appendChild(el('span', 'pv-item', it.title)); });
-        card.addEventListener('click', function () { state.cat = c; render(); window.scrollTo(0, 0); });
-        grid.appendChild(card);
-      });
-      list.appendChild(grid);
+      // folded: nothing below the bar
     } else if (state.cat === '*') {
       // everything, under a small heading per category
       names.forEach(function (c) {
@@ -173,10 +168,10 @@
     }
 
     // done
-    var done = live.filter(function (it) { return it.done && (state.cat === '' || state.cat === '*' || (it.cat || '其他') === state.cat); })
+    var done = live.filter(function (it) { return it.done && (state.cat === '*' || (it.cat || '其他') === state.cat); })
       .sort(function (a, b) { return b.doneAt - a.doneAt; }).slice(0, 50);
     $('doneToggle').textContent = (state.showDone ? '▾ ' : '▸ ') + '已完成 ' + done.length;
-    $('doneSection').hidden = !done.length;
+    $('doneSection').hidden = !done.length || state.cat === '';
     var dl = $('doneList');
     dl.hidden = !state.showDone;
     dl.innerHTML = '';
@@ -431,6 +426,53 @@
   setInterval(function () { if (document.visibilityState === 'visible') sync(); }, 120000);
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+
+  // ---- hold a category chip, then drag it left or right to reorder ----
+  (function chipDrag() {
+    var nav = $('cats'), timer = null, drag = null, start = null, justDragged = false;
+    function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+    nav.addEventListener('pointerdown', function (ev) {
+      var chip = ev.target.closest('.chip[data-cat]');
+      if (!chip) return;
+      start = [ev.clientX, ev.clientY];
+      stopTimer();
+      timer = setTimeout(function () {
+        timer = null;
+        drag = { chip: chip, x0: start[0] };
+        chip.classList.add('dragging');
+        if (navigator.vibrate) navigator.vibrate(10);
+      }, 350);
+    });
+    nav.addEventListener('pointermove', function (ev) {
+      if (!drag) {
+        if (timer && start && Math.abs(ev.clientX - start[0]) + Math.abs(ev.clientY - start[1]) > 8) stopTimer();
+        return;
+      }
+      drag.chip.style.transform = 'translateX(' + (ev.clientX - drag.x0) + 'px)';
+    });
+    // while dragging, the bar must not scroll
+    nav.addEventListener('touchmove', function (ev) { if (drag) ev.preventDefault(); }, { passive: false });
+    nav.addEventListener('contextmenu', function (ev) { if (ev.target.closest('.chip[data-cat]')) ev.preventDefault(); });
+    function end() {
+      stopTimer();
+      if (!drag) return;
+      var chip = drag.chip;
+      drag = null;
+      justDragged = true;
+      setTimeout(function () { justDragged = false; }, 50);
+      var r = chip.getBoundingClientRect(), mid = r.left + r.width / 2;
+      var others = Array.prototype.filter.call(nav.querySelectorAll('.chip[data-cat]'), function (x) { return x !== chip; });
+      var order = others.map(function (x) { return x.getAttribute('data-cat'); });
+      var at = others.filter(function (x) { var q = x.getBoundingClientRect(); return q.left + q.width / 2 < mid; }).length;
+      order.splice(at, 0, chip.getAttribute('data-cat'));
+      state.catOrder = order;
+      LS.set('catOrder', order);
+      render();
+    }
+    nav.addEventListener('pointerup', end);
+    nav.addEventListener('pointercancel', end);
+    nav.addEventListener('click', function (ev) { if (justDragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+  })();
 
   render();
   scheduleSync(300);
