@@ -4,7 +4,6 @@
 
   var M = window.Memo;
   var SYNC_URL = (window.MEMO_CONFIG || {}).syncUrl || '';
-  var DEFAULT_CATS = ['家里', '购物', '账单', '车', '健康', '孩子'];
   var WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
   var LS = {
@@ -190,12 +189,6 @@
     dl.innerHTML = '';
     if (state.showDone) done.forEach(function (it) { dl.appendChild(itemRow(it)); });
 
-    var all = {};
-    DEFAULT_CATS.forEach(function (c) { all[c] = 1; });
-    state.items.forEach(function (it) { if (it.cat) all[it.cat] = 1; });
-    var dlist = $('catList');
-    dlist.innerHTML = '';
-    Object.keys(all).forEach(function (c) { var o = document.createElement('option'); o.value = c; dlist.appendChild(o); });
     renderNotes();
     renderSync();
   }
@@ -315,13 +308,39 @@
     $('fTitleView').hidden = false;
     $('fTitle').hidden = true;
     $('fDue').value = draft.when === 'date' ? it.due : '';
-    $('fCat').value = it.cat || '';
+    fillCatSelect(it.cat || '');
     $('fRepeat').value = it.repeat || '';
     $('fNote').value = it.note || '';
     paintEditor();
     $('editor').showModal();
     if (document.activeElement === $('fTitle')) $('fTitle').blur();
   }
+
+  // 分类: a list of the categories in use (in the dragged order), plus 新类别
+  var NEW_CAT = '\u0000new';
+  function fillCatSelect(cur) {
+    var seen = {};
+    state.items.forEach(function (it) { if (it.cat && !it.deleted && it.kind !== 'note') seen[it.cat] = 1; });
+    if (cur) seen[cur] = 1;
+    var names = Object.keys(seen).sort(function (a, b) {
+      var ia = state.catOrder.indexOf(a), ib = state.catOrder.indexOf(b);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib);
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+    var sel = $('fCatSel');
+    sel.innerHTML = '';
+    [['', '无分类']].concat(names.map(function (c) { return [c, c]; })).concat([[NEW_CAT, '＋ 新类别…']]).forEach(function (x) {
+      var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; sel.appendChild(o);
+    });
+    sel.value = cur;
+    $('fCat').value = '';
+    $('fCat').hidden = true;
+  }
+  $('fCatSel').addEventListener('change', function () {
+    var isNew = $('fCatSel').value === NEW_CAT;
+    $('fCat').hidden = !isNew;
+    if (isNew) $('fCat').focus();
+  });
 
   // detail page: the name is plain text; tap it to edit
   $('fTitleView').addEventListener('click', function () {
@@ -351,7 +370,7 @@
       else if (when === it.when && it.due) due = it.due; // unchanged rough choice keeps its date
       else due = M.dueForWhen(when, today());
       return Object.assign({}, it, {
-        title: title, star: draft.star, when: when, due: due, cat: $('fCat').value.trim(),
+        title: title, star: draft.star, when: when, due: due, cat: $('fCatSel').value === NEW_CAT ? $('fCat').value.trim() : $('fCatSel').value,
         repeat: $('fRepeat').value, note: $('fNote').value.trim(), updated: Date.now()
       });
     });
@@ -468,8 +487,11 @@
   function sortable(box, opts, onEnd) {
     if (!window.Sortable || Sortable.get(box)) return;
     Sortable.create(box, Object.assign({
-      animation: 150, delay: 220, delayOnTouchOnly: true, touchStartThreshold: 6,
+      animation: 220, easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      delay: 200, delayOnTouchOnly: true, touchStartThreshold: 5,
+      forceFallback: true, fallbackClass: 'drag-lift', fallbackOnBody: true, fallbackTolerance: 3,
       ghostClass: 'drag-ghost', chosenClass: 'drag-chosen',
+      scroll: true, scrollSensitivity: 80, scrollSpeed: 12, bubbleScroll: true,
       onEnd: function (ev) { dragEndAt = Date.now(); if (ev.oldIndex !== ev.newIndex) onEnd(); }
     }, opts));
   }

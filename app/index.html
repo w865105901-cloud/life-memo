@@ -66,8 +66,10 @@
       </div>
       <label class="inline">或者具体哪天 <input id="fDue" type="date"></label>
     </div>
-    <label>分类 <input id="fCat" type="text" list="catList" placeholder="家里、购物、账单…"></label>
-    <datalist id="catList"></datalist>
+    <label>分类
+      <select id="fCatSel"></select>
+    </label>
+    <input id="fCat" type="text" placeholder="新类别的名字" aria-label="新类别的名字" hidden>
     <label>重复
       <select id="fRepeat">
         <option value="">不重复</option>

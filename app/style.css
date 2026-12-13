@@ -218,8 +218,6 @@ h1 { margin: 2px 0 0; font-size: 32px; font-weight: 800; letter-spacing: 0.02em;
 /* 全部: small heading per category */
 .group-head { font-size: 14px; font-weight: 700; color: var(--muted); margin: 18px 2px 8px; letter-spacing: 0.04em; }
 .group-head:first-child { margin-top: 0; }
-.drag-ghost { opacity: 0.35; }
-.drag-chosen .item, .item.drag-chosen, .chip.drag-chosen { border-color: var(--muted); }
 .group-head { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .items .item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #editor:focus { outline: none; }
@@ -231,3 +229,9 @@ h1 { margin: 2px 0 0; font-size: 32px; font-weight: 800; letter-spacing: 0.02em;
 .title-row { align-items: flex-start; }
 [hidden] { display: none !important; }
 .f-title-view:focus { outline: none; }
+
+/* drag: the card lifts and follows the finger; its slot stays as an empty outline, the others slide */
+.drag-ghost { opacity: 1 !important; background: transparent !important; border: 1.5px dashed var(--faint) !important; box-shadow: none !important; }
+.drag-ghost > * { visibility: hidden; }
+.drag-lift { opacity: 0.97 !important; box-shadow: 0 14px 34px rgba(0,0,0,0.75); border-color: var(--muted) !important; background: var(--card-2) !important; transition: none !important; }
+#fCat { margin-top: 8px; }
