@@ -89,11 +89,16 @@
 
   function itemRow(it, noTag) {
     var t = today();
-    var row = el('div', 'item' + (it.done ? ' is-done' : '') + (!it.done && M.isUrgent(it, t) ? ' star' : ''));
+    var row = el('div', 'item' + (it.done ? ' is-done' : '') + (!it.done && it.focus ? ' in-focus' : '') + (!it.done && M.isUrgent(it, t) ? ' star' : ''));
     var tick = el('button', 'tick');
     tick.type = 'button';
-    tick.setAttribute('aria-label', it.done ? '取消完成：' + it.title : '完成：' + it.title);
-    tick.addEventListener('click', function (ev) { ev.stopPropagation(); tickItem(it.id, row); });
+    var toFocus = !it.done && !it.focus;
+    tick.setAttribute('aria-label', it.done ? '取消完成：' + it.title : toFocus ? '移到待做：' + it.title : '完成：' + it.title);
+    tick.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (toFocus) { row.classList.add('flash'); setTimeout(function () { setFocus(it.id, Date.now()); }, 150); }
+      else tickItem(it.id, row);
+    });
     var body = el('div', 'body');
     body.appendChild(el('div', 'ttl', it.title));
     var parts = metaParts(it, t);
@@ -121,7 +126,10 @@
     // categories: '' = 预览 cards, '*' = 全部 with subheadings, name = one category
     var OTHER = '其他';
     var groups = {};
-    openAll.forEach(function (it) { var c = it.cat || OTHER; (groups[c] = groups[c] || []).push(it); });
+    var focusList = openAll.filter(function (it) { return it.focus; })
+      .sort(function (a, b) { return b.focus - a.focus; });
+    openAll.filter(function (it) { return !it.focus; })
+      .forEach(function (it) { var c = it.cat || OTHER; (groups[c] = groups[c] || []).push(it); });
     // a category someone dragged keeps that order; new items go to its end
     Object.keys(groups).forEach(function (c) {
       groups[c] = groups[c].map(function (it, i) { return [Number(it.pos) || 1e12 + i, it]; })
@@ -159,6 +167,24 @@
     var list = $('list');
     list.innerHTML = '';
     if (!openAll.length) list.appendChild(el('p', 'empty', '没有要做的事。在下面加一件。'));
+    // 待做: tapped up from the lists below; tap the circle here to finish
+    if (focusList.length) {
+      var fb = el('section', 'focus-block');
+      fb.appendChild(el('h2', 'group-head focus-head', '待做 · ' + focusList.length));
+      var fbox = el('div', 'items');
+      focusList.forEach(function (it) { var r = itemRow(it); r.setAttribute('data-id', it.id); fbox.appendChild(r); });
+      fb.appendChild(fbox);
+      list.appendChild(fb);
+      sortable(fbox, {}, function () {
+        var ids = Array.prototype.map.call(fbox.children, function (x) { return x.getAttribute('data-id'); });
+        var now = Date.now();
+        state.items = state.items.map(function (it) {
+          var i = ids.indexOf(it.id);
+          return i < 0 ? it : Object.assign({}, it, { focus: now - i, updated: now });
+        });
+        setTimeout(function () { save(true); }, 0);
+      });
+    }
     if (state.cat === '') {
       // folded: nothing below the bar
     } else if (state.cat === '*') {
@@ -176,7 +202,7 @@
         saveCatOrder(Array.prototype.map.call(groupsBox.children, function (x) { return x.getAttribute('data-cat'); }));
       });
     } else {
-      list.appendChild(itemsBox(state.cat, groups[state.cat]));
+      list.appendChild(itemsBox(state.cat, groups[state.cat] || []));
     }
 
     // done
@@ -292,6 +318,8 @@
   var draft = { star: false, when: '' };
 
   function paintEditor() {
+    $('fFocus').hidden = isDoneEditing();
+    $('fFocus').textContent = draft.focus ? '↓ 移出待做（放回原分类）' : '↑ 移到最上面的待做';
     $('fStar').setAttribute('aria-pressed', draft.star ? 'true' : 'false');
     Array.prototype.forEach.call(document.querySelectorAll('[data-when]'), function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-when') === draft.when && draft.when !== 'date' ? 'true' : 'false');
@@ -302,7 +330,7 @@
     var it = state.items.filter(function (x) { return x.id === id; })[0];
     if (!it) return;
     state.editing = id;
-    draft = { star: !!it.star, when: it.when || (it.due ? 'date' : '') };
+    draft = { star: !!it.star, when: it.when || (it.due ? 'date' : ''), focus: it.focus || 0 };
     $('fTitle').value = it.title;
     $('fTitleView').textContent = it.title;
     $('fTitleView').hidden = false;
@@ -342,6 +370,12 @@
     if (isNew) $('fCat').focus();
   });
 
+  function isDoneEditing() {
+    var it = state.items.filter(function (x) { return x.id === state.editing; })[0];
+    return !it || it.done;
+  }
+  $('fFocus').addEventListener('click', function () { draft.focus = draft.focus ? 0 : Date.now(); paintEditor(); });
+
   // detail page: the name is plain text; tap it to edit
   $('fTitleView').addEventListener('click', function () {
     $('fTitleView').hidden = true;
@@ -370,7 +404,7 @@
       else if (when === it.when && it.due) due = it.due; // unchanged rough choice keeps its date
       else due = M.dueForWhen(when, today());
       return Object.assign({}, it, {
-        title: title, star: draft.star, when: when, due: due, cat: $('fCatSel').value === NEW_CAT ? $('fCat').value.trim() : $('fCatSel').value,
+        focus: draft.focus, title: title, star: draft.star, when: when, due: due, cat: $('fCatSel').value === NEW_CAT ? $('fCat').value.trim() : $('fCatSel').value,
         repeat: $('fRepeat').value, note: $('fNote').value.trim(), updated: Date.now()
       });
     });
@@ -401,8 +435,8 @@
       openNote(n.id);
       return;
     }
-    state.items = state.items.concat([Object.assign(newTask(title, now), { cat: (state.cat && state.cat !== '*' && state.cat !== '其他') ? state.cat : '' })]);
-    save(true);
+    $('addInput').blur();
+    openPicker(title);
   });
 
   $('doneToggle').addEventListener('click', function () { state.showDone = !state.showDone; render(); });
@@ -480,6 +514,59 @@
       });
     }).catch(function () {});
   }
+
+  function setFocus(id, value) {
+    var now = Date.now();
+    state.items = state.items.map(function (it) {
+      return it.id === id ? Object.assign({}, it, { focus: value, updated: now }) : it;
+    });
+    save(true);
+  }
+
+  // ---- new item: ask which category ----
+  var pending = '';
+  function catNames() {
+    var seen = {};
+    state.items.forEach(function (it) { if (it.cat && !it.deleted && it.kind !== 'note') seen[it.cat] = 1; });
+    return Object.keys(seen).sort(function (a, b) {
+      var ia = state.catOrder.indexOf(a), ib = state.catOrder.indexOf(b);
+      if (ia >= 0 || ib >= 0) return (ia < 0 ? 1e6 : ia) - (ib < 0 ? 1e6 : ib);
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+  }
+  function addWithCat(cat) {
+    var now = Date.now();
+    state.items = state.items.concat([Object.assign(newTask(pending, now), { cat: cat })]);
+    pending = '';
+    $('catPicker').close();
+    save(true);
+  }
+  function openPicker(title) {
+    pending = title;
+    $('pickTitle').textContent = title;
+    var box = $('pickCats');
+    box.innerHTML = '';
+    var cur = (state.cat && state.cat !== '*') ? state.cat : '';
+    catNames().concat(['']).forEach(function (c) {
+      var b = el('button', 'chip' + (c === cur ? ' on' : ''), c || '无分类');
+      b.type = 'button';
+      b.addEventListener('click', function () { addWithCat(c); });
+      box.appendChild(b);
+    });
+    $('pickNew').value = '';
+    $('catPicker').showModal();
+  }
+  $('pickForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var c = $('pickNew').value.trim();
+    if (c) addWithCat(c);
+    else $('pickNew').focus();
+  });
+  $('pickCancel').addEventListener('click', function () {
+    $('addInput').value = pending;
+    pending = '';
+    $('catPicker').close();
+  });
 
   // ---- drag to reorder (SortableJS: hold briefly on a phone, then drag) ----
   var dragEndAt = 0;

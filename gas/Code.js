@@ -10,8 +10,8 @@
  */
 
 var SHEET_NAME = '事项';
-var HEADERS = ['事项', '完成', '日期', '分类', '重复', '备注', '完成时间', 'id', 'updated', 'deleted', 'nextId', 'doneAt', '要紧', '大概时间', 'when', 'created', '类型', '顺序'];
-var KEYS = ['title', 'done', 'due', 'cat', 'repeat', 'note', 'doneTime', 'id', 'updated', 'deleted', 'nextId', 'doneAt', 'starMark', 'whenText', 'when', 'created', 'kind', 'pos'];
+var HEADERS = ['事项', '完成', '日期', '分类', '重复', '备注', '完成时间', 'id', 'updated', 'deleted', 'nextId', 'doneAt', '要紧', '大概时间', 'when', 'created', '类型', '顺序', '待做'];
+var KEYS = ['title', 'done', 'due', 'cat', 'repeat', 'note', 'doneTime', 'id', 'updated', 'deleted', 'nextId', 'doneAt', 'starMark', 'whenText', 'when', 'created', 'kind', 'pos', 'focus'];
 var WHEN_LABEL = { today: '今天', week: '这周', month: '这个月', later: '不急', date: '具体日期' };
 var REPEAT_LABEL = { daily: '每天', weekly: '每周', monthly: '每月', yearly: '每年' };
 var PURGE_DAYS = 60;
@@ -102,7 +102,8 @@ function normalise_(it) {
     when: String(it.when || ''),
     created: Number(it.created || 0),
     kind: String(it.kind || ''),
-    pos: Number(it.pos || 0)
+    pos: Number(it.pos || 0),
+    focus: Number(it.focus || 0)
   };
 }
 
@@ -135,7 +136,7 @@ function writeItems_(items) {
       it.title, it.done ? '✓' : '', it.due, it.cat, REPEAT_LABEL[it.repeat] || '', it.note,
       it.doneAt ? fmtTime_(it.doneAt) : '', it.id, String(it.updated), it.deleted ? 'TRUE' : '', it.nextId,
       it.doneAt ? String(it.doneAt) : '',
-      it.star ? '★' : '', WHEN_LABEL[it.when] || '', it.when, it.created ? String(it.created) : '', it.kind || '', it.pos ? String(it.pos) : ''
+      it.star ? '★' : '', WHEN_LABEL[it.when] || '', it.when, it.created ? String(it.created) : '', it.kind || '', it.pos ? String(it.pos) : '', it.focus ? String(it.focus) : ''
     ];
   });
   var last = sh.getLastRow();

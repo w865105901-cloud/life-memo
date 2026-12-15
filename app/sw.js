@@ -1,5 +1,5 @@
 /* Offline: keep the app files on the phone; the sync call always goes to the network. */
-var CACHE = 'memo-v15';
+var CACHE = 'memo-v16';
 var FILES = ['./', 'index.html', 'style.css', 'config.js', 'logic.js', 'app.js', 'Sortable.min.js',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 

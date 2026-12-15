@@ -48,10 +48,10 @@
     var out = items.slice();
     var idx = out.indexOf(it);
     if (!it.done) {
-      var copy = Object.assign({}, it, { done: true, doneAt: now, updated: now });
+      var copy = Object.assign({}, it, { done: true, doneAt: now, updated: now, focus: 0 });
       if (it.repeat) {
         var next = Object.assign({}, it, {
-          id: newId(), done: false, doneAt: 0, nextId: '', updated: now,
+          id: newId(), done: false, doneAt: 0, nextId: '', updated: now, focus: 0,
           due: nextDue(it.due, it.repeat, today)
         });
         copy.nextId = next.id;

@@ -55,6 +55,7 @@
       <input id="fTitle" class="f-title" type="text" placeholder="事项" required aria-label="事项" hidden>
       <button type="button" id="fStar" class="star-btn" aria-pressed="false">★ 要紧</button>
     </div>
+    <button type="button" id="fFocus" class="to-task"></button>
     <div class="field">
       <span class="field-label">大概什么时候</span>
       <div class="chips" id="fWhen">
@@ -85,6 +86,22 @@
       <span class="spacer"></span>
       <button type="button" id="fCancel">取消</button>
       <button type="submit" id="fSave" class="primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="catPicker" class="sheet" autofocus>
+  <form id="pickForm" method="dialog">
+    <p id="pickTitle" class="pick-title"></p>
+    <span class="field-label">放进哪一类？</span>
+    <div class="chips" id="pickCats"></div>
+    <div class="row pick-new">
+      <input id="pickNew" type="text" placeholder="新类别的名字" aria-label="新类别的名字">
+      <button type="submit" id="pickAdd" class="primary">加</button>
+    </div>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button type="button" id="pickCancel">取消</button>
     </div>
   </form>
 </dialog>
