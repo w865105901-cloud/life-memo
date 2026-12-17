@@ -111,6 +111,18 @@
     row.appendChild(tick);
     row.appendChild(body);
     if (it.cat && !noTag) row.appendChild(el('span', 'tag', it.cat));
+    if (!it.done && it.focus) {
+      // 待做 → back to its category
+      var back = el('button', 'back-btn', '放回');
+      back.type = 'button';
+      back.setAttribute('aria-label', '放回原分类：' + it.title);
+      back.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        row.classList.add('flash');
+        setTimeout(function () { setFocus(it.id, 0); }, 150);
+      });
+      row.appendChild(back);
+    }
     row.addEventListener('click', function () { if (!justDragged()) openEditor(it.id); });
     return row;
   }
